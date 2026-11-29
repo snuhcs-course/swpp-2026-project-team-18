@@ -99,7 +99,7 @@ class RoutineBlockSerializer(serializers.ModelSerializer):
         if self.instance is not None:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
-            raise serializers.ValidationError("같은 이름의 블록이 이미 있다.")
+            raise serializers.ValidationError("같은 이름의 블록이 이미 있어요.")
         return name
 
     def validate(self, attrs):
@@ -118,13 +118,13 @@ class RoutineBlockSerializer(serializers.ModelSerializer):
         )
         if lo is not None and hi is not None and lo > hi:
             raise serializers.ValidationError(
-                {"default_max_minutes": "최대 소요가 최소보다 작을 수 없다."}
+                {"default_max_minutes": "최대 소요가 최소보다 작을 수 없어요."}
             )
         for key in ("default_min_minutes", "default_max_minutes"):
             value = attrs.get(key)
             if value is not None and value > MAX_BLOCK_MINUTES:
                 raise serializers.ValidationError(
-                    {key: f"{MAX_BLOCK_MINUTES}분을 넘을 수 없다."}
+                    {key: f"{MAX_BLOCK_MINUTES}분을 넘을 수 없어요."}
                 )
 
         # 순환 검증은 모델 clean() 에 있다. 여기서 부르려면 user 가 필요한데
@@ -178,13 +178,13 @@ class BlockSelectionBulkSerializer(serializers.Serializer):
 
     def validate_selections(self, value):
         if not value:
-            raise serializers.ValidationError("선택이 비어 있다.")
+            raise serializers.ValidationError("선택이 비어 있어요.")
         seen = set()
         for row in value:
             block = row["block"]
             if block.pk in seen:
                 raise serializers.ValidationError(
-                    f"블록 {block.pk} 가 중복됐다."
+                    f"블록 {block.pk} 가 중복됐어요."
                 )
             seen.add(block.pk)
         return value
@@ -230,9 +230,9 @@ class BlockObservationSerializer(serializers.ModelSerializer):
 
     def validate_duration_minutes(self, value):
         if value < 0:
-            raise serializers.ValidationError("소요 시간은 음수일 수 없다.")
+            raise serializers.ValidationError("소요 시간은 음수일 수 없어요.")
         if value > MAX_BLOCK_MINUTES:
-            raise serializers.ValidationError(f"{MAX_BLOCK_MINUTES}분을 넘을 수 없다.")
+            raise serializers.ValidationError(f"{MAX_BLOCK_MINUTES}분을 넘을 수 없어요.")
         return value
 
 
@@ -247,9 +247,9 @@ class BlockObservationBatchSerializer(serializers.Serializer):
 
     def validate_observations(self, value):
         if not value:
-            raise serializers.ValidationError("관측이 비어 있다.")
+            raise serializers.ValidationError("관측이 비어 있어요.")
         if len(value) > self.MAX_ITEMS:
             raise serializers.ValidationError(
-                f"한 번에 {self.MAX_ITEMS}건까지 보낼 수 있다."
+                f"한 번에 {self.MAX_ITEMS}건까지 보낼 수 있어요."
             )
         return value

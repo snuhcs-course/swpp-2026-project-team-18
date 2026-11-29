@@ -362,20 +362,20 @@ class EventRerouteView(_UserScopedMixin, APIView):
         if reason not in ("", live_switch.REASON_LATE_NOW):
             return _error(
                 "invalid_reason",
-                f"reason 은 비우거나 {live_switch.REASON_LATE_NOW} 이어야 한다.",
+                f"reason 은 비우거나 {live_switch.REASON_LATE_NOW} 이어야 해요.",
                 status.HTTP_400_BAD_REQUEST,
             )
         now = timezone.now()
         if not (event.start_at - REROUTE_WINDOW <= now <= event.start_at + REROUTE_WINDOW):
             return _error(
                 "outside_trip",
-                "일정 시작 6시간 전부터 6시간 뒤까지만 경로를 바꿀 수 있다.",
+                "일정 시작 6시간 전부터 6시간 뒤까지만 경로를 바꿀 수 있어요.",
                 status.HTTP_409_CONFLICT,
             )
         current = current_route_key(event)
         if route_key == current:
             return _error(
-                "same_route", "지금 경로와 같다.", status.HTTP_409_CONFLICT,
+                "same_route", "지금 경로와 같아요.", status.HTTP_409_CONFLICT,
             )
 
         # 직전 `routes/live` 가 이 경로의 원값을 알았으면 남긴다. 출발 전에 바꾼 이동은 그 값으로
@@ -631,7 +631,7 @@ def _resolve_origin(request, profile) -> tuple[dict | None, Response | None]:
         if profile.home_lat is None or profile.home_lng is None:
             return None, _error(
                 "no_home",
-                "집 위치를 설정하거나 출발지를 직접 골라야 경로를 계산할 수 있다.",
+                "집 위치를 설정하거나 출발지를 직접 골라야 경로를 계산할 수 있어요.",
                 status.HTTP_409_CONFLICT,
             )
         return (
@@ -646,7 +646,7 @@ def _resolve_origin(request, profile) -> tuple[dict | None, Response | None]:
     if raw_lat is None or raw_lng is None:
         return None, _error(
             "invalid_origin",
-            "origin_lat 과 origin_lng 는 함께 보내야 한다.",
+            "origin_lat 과 origin_lng 는 함께 보내야 해요.",
             status.HTTP_400_BAD_REQUEST,
         )
 
@@ -655,13 +655,13 @@ def _resolve_origin(request, profile) -> tuple[dict | None, Response | None]:
         lng = float(raw_lng)
     except (TypeError, ValueError):
         return None, _error(
-            "invalid_origin", "출발지 좌표를 읽을 수 없다.", status.HTTP_400_BAD_REQUEST
+            "invalid_origin", "출발지 좌표를 읽을 수 없어요.", status.HTTP_400_BAD_REQUEST
         )
 
     if not in_service_area(lat, lng):
         return None, _error(
             "invalid_origin",
-            "국내 좌표만 경로를 계산할 수 있다.",
+            "국내 좌표만 경로를 계산할 수 있어요.",
             status.HTTP_400_BAD_REQUEST,
         )
 
@@ -752,7 +752,7 @@ class PlaceStaticMapView(APIView):
         lat, lng = _optional_coordinate(request, "lat", "lng")
         if lat is None or lng is None:
             return _error_response(
-                "invalid_coordinate", "lat 과 lng 가 필요하다."
+                "invalid_coordinate", "lat 과 lng 가 필요해요."
             )
 
         # **범위를 벗어난 값은 조용히 줄이지 않고 거절한다.**
@@ -774,7 +774,7 @@ class PlaceStaticMapView(APIView):
             return _error_response(
                 "invalid_viewport",
                 f"lv 는 {clients.STATIC_MAP_MIN_LEVEL}~{clients.STATIC_MAP_MAX_LEVEL}, "
-                f"w 는 1~{clients.STATIC_MAP_MAX_W}, h 는 1~{clients.STATIC_MAP_MAX_H} 여야 한다.",
+                f"w 는 1~{clients.STATIC_MAP_MAX_W}, h 는 1~{clients.STATIC_MAP_MAX_H} 여야 해요.",
             )
 
         # 카카오는 1만 원본 크기이고 나머지는 모두 2배로 정규화한다. cache key도
@@ -797,9 +797,9 @@ class PlaceStaticMapView(APIView):
         if not budget_available:
             response = _error_response(
                 "map_daily_budget_exhausted",
-                "오늘 사용할 수 있는 새 지도를 모두 불러왔습니다. "
+                "오늘 쓸 수 있는 새 지도를 모두 불러왔어요. "
                 "지도 없이 장소 목록에서 계속 선택할 수 있고, "
-                "한국 시간 자정 이후 다시 시도할 수 있습니다.",
+                "한국 시간 자정이 지나면 다시 시도할 수 있어요.",
                 status.HTTP_503_SERVICE_UNAVAILABLE,
             )
             response["Retry-After"] = str(retry_after)
@@ -814,7 +814,7 @@ class PlaceStaticMapView(APIView):
             # 지도를 못 그렸다고 화면을 막지 않는다. 앱은 목록으로 계속 쓴다.
             return _error_response(
                 "map_unavailable",
-                "지도를 불러오지 못했다. 목록으로 계속 고를 수 있다.",
+                "지도를 불러오지 못했어요. 목록에서 계속 고를 수 있어요.",
                 status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
@@ -989,7 +989,7 @@ class PlaceReverseView(APIView):
                 {
                     "error": {
                         "code": "invalid_coordinate",
-                        "message": "lat 과 lng 가 필요하다.",
+                        "message": "lat 과 lng 가 필요해요.",
                         "details": {},
                     }
                 },
@@ -1001,7 +1001,7 @@ class PlaceReverseView(APIView):
                 {
                     "error": {
                         "code": "invalid_coordinate",
-                        "message": "좌표 범위를 벗어났다.",
+                        "message": "좌표 범위를 벗어났어요.",
                         "details": {},
                     }
                 },
@@ -1109,7 +1109,7 @@ class RouteCandidateView(APIView):
                 {
                     "error": {
                         "code": "invalid_destination",
-                        "message": "dest_lat 과 dest_lng 가 필요하다.",
+                        "message": "dest_lat 과 dest_lng 가 필요해요.",
                         "details": {},
                     }
                 },
@@ -1121,7 +1121,7 @@ class RouteCandidateView(APIView):
                 {
                     "error": {
                         "code": "invalid_destination",
-                        "message": "좌표 범위를 벗어났다.",
+                        "message": "좌표 범위를 벗어났어요.",
                         "details": {},
                     }
                 },
@@ -1288,14 +1288,14 @@ class RouteLiveView(_UserScopedMixin, APIView):
         except (KeyError, TypeError, ValueError):
             return _error(
                 "invalid_request",
-                "event_id 와 lat, lng 가 필요하다.",
+                "event_id 와 lat, lng 가 필요해요.",
                 status.HTTP_400_BAD_REQUEST,
             )
 
         if not in_service_area(lat, lng):
             return _error(
                 "invalid_coordinate",
-                "국내 좌표만 경로를 계산할 수 있다.",
+                "국내 좌표만 경로를 계산할 수 있어요.",
                 status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1311,7 +1311,7 @@ class RouteLiveView(_UserScopedMixin, APIView):
         if destination is None:
             if event.destination_is_home:
                 return _error(
-                    "no_home", "도착지로 쓸 집 주소를 먼저 설정해야 한다.",
+                    "no_home", "도착지로 쓸 집 주소를 먼저 설정해 주세요.",
                     status.HTTP_400_BAD_REQUEST,
                 )
             return Response(status=status.HTTP_404_NOT_FOUND)

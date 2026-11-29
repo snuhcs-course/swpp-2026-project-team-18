@@ -161,7 +161,7 @@ class TestResetConfirm:
 
         mismatch = confirm(code, confirm_password=NEW_PASSWORD + "x")
         assert mismatch.data["error"]["details"]["new_password_confirm"] == [
-            "비밀번호가 일치하지 않는다."
+            "비밀번호가 일치하지 않아요."
         ]
         assert confirm(code).status_code == 200
 

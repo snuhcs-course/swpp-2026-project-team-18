@@ -13,4 +13,4 @@ class LettersAndDigitsValidator:
             )
 
     def get_help_text(self):
-        return "비밀번호에는 영문과 숫자가 모두 포함되어야 한다."
+        return "비밀번호에는 영문과 숫자가 모두 있어야 해요."

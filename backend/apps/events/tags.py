@@ -44,13 +44,13 @@ LABEL_MAX = 20
 class TagLimit(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_code = "tag_limit"
-    default_detail = f"종류는 {EventTag.MAX_PER_USER}개까지 만들 수 있다."
+    default_detail = f"종류는 {EventTag.MAX_PER_USER}개까지 만들 수 있어요."
 
 
 class TagDuplicate(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_code = "tag_duplicate"
-    default_detail = "같은 이름의 종류가 이미 있다."
+    default_detail = "같은 이름의 종류가 이미 있어요."
 
 
 class TagInputSerializer(serializers.Serializer):
@@ -62,9 +62,9 @@ class TagInputSerializer(serializers.Serializer):
     def validate_label(self, value: str) -> str:
         label = " ".join(value.split())
         if not label:
-            raise serializers.ValidationError("이름을 입력해야 한다.")
+            raise serializers.ValidationError("이름을 입력해 주세요.")
         if len(label) > LABEL_MAX:
-            raise serializers.ValidationError(f"이름은 {LABEL_MAX}자까지다.")
+            raise serializers.ValidationError(f"이름은 {LABEL_MAX}자까지 쓸 수 있어요.")
         return label
 
 
@@ -165,7 +165,7 @@ class EventTagDetailView(_WriteThrottleMixin, APIView):
     def _own(self, request, key: str) -> EventTag:
         tag = EventTag.objects.filter(user=request.user, key=key).first()
         if tag is None:
-            raise NotFound("없는 종류다.")
+            raise NotFound("없는 종류예요.")
         return tag
 
     def patch(self, request, key: str):

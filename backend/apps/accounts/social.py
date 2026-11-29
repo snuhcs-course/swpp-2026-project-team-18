@@ -80,19 +80,19 @@ class SocialTokenInvalid(APIException):
     # `AuthenticationFailed` 를 쓰지 않는다. 인증 클래스가 없는 뷰에서 DRF 가 403 으로 바꾼다.
     status_code = status.HTTP_401_UNAUTHORIZED
     default_code = "social_token_invalid"
-    default_detail = "로그인 정보를 확인할 수 없다. 다시 로그인할 것."
+    default_detail = "로그인 정보를 확인할 수 없어요. 다시 로그인해 주세요."
 
 
 class SocialNotConfigured(APIException):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     default_code = "social_not_configured"
-    default_detail = "이 로그인 방법은 아직 설정되지 않았다."
+    default_detail = "이 로그인 방법은 아직 설정되지 않았어요."
 
 
 class SocialUnavailable(APIException):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     default_code = "social_unavailable"
-    default_detail = "로그인 서버에 연결하지 못했다. 잠시 뒤 다시 시도할 것."
+    default_detail = "로그인 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."
 
 
 class SocialEmailInUse(APIException):
@@ -325,13 +325,13 @@ def sign_in(
         if existing is not None:
             raise SocialEmailInUse({
                 "email": [
-                    f"이 이메일로 가입한 계정이 있다. 그 방법으로 로그인한 뒤 설정에서 "
-                    f"{identity.provider.label} 계정을 연결할 것."
+                    f"이 이메일로 가입한 계정이 있어요. 그 방법으로 로그인한 뒤 설정에서 "
+                    f"{identity.provider.label} 계정을 연결해 주세요."
                 ],
                 "login_methods": login_methods(existing),
             })
     if not terms_agreed:
-        raise SocialTermsRequired({"terms_agreed": ["약관에 동의해야 가입할 수 있다."]})
+        raise SocialTermsRequired({"terms_agreed": ["약관에 동의해야 가입할 수 있어요."]})
 
     try:
         with transaction.atomic():
@@ -368,11 +368,11 @@ def link(user, identity: Identity) -> SocialAccount:
         if account.user_id == user.pk:
             return account
         raise SocialAlreadyLinked(
-            f"이 {identity.provider.label} 계정은 다른 사용자에게 연결돼 있다."
+            f"이 {identity.provider.label} 계정은 다른 사용자에게 연결돼 있어요."
         )
     if user.social_accounts.filter(provider=identity.provider.key).exists():
         raise SocialProviderLinked(
-            f"이미 다른 {identity.provider.label} 계정이 연결돼 있다. 먼저 연결을 끊을 것."
+            f"이미 다른 {identity.provider.label} 계정이 연결돼 있어요. 먼저 연결을 끊어 주세요."
         )
     try:
         with transaction.atomic():
@@ -384,7 +384,7 @@ def link(user, identity: Identity) -> SocialAccount:
             )
     except IntegrityError as exc:
         raise SocialAlreadyLinked(
-            f"이 {identity.provider.label} 계정은 다른 사용자에게 연결돼 있다."
+            f"이 {identity.provider.label} 계정은 다른 사용자에게 연결돼 있어요."
         ) from exc
 
 
@@ -399,7 +399,7 @@ def unlink(user, provider_name: str) -> bool:
             return False
         if login_methods(user) == [provider.key]:
             raise SocialLastLoginMethod(
-                f"{provider.label} 연결이 유일한 로그인 방법이라 끊을 수 없다."
+                f"{provider.label} 연결이 유일한 로그인 방법이라 끊을 수 없어요."
             )
         account.delete()
     return True
@@ -415,6 +415,6 @@ def _linked(identity: Identity) -> SocialAccount | None:
 
 def _logged_in(account: SocialAccount) -> User:
     if not account.user.is_active:
-        raise SocialTokenInvalid("사용할 수 없는 계정이다.")
+        raise SocialTokenInvalid("사용할 수 없는 계정이에요.")
     SocialAccount.objects.filter(pk=account.pk).update(last_login_at=timezone.now())
     return account.user

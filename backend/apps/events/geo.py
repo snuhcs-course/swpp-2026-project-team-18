@@ -35,7 +35,7 @@ def validate_route_distance(origin_lat, origin_lng, dest_lat, dest_lng) -> None:
     """도착 판정 반경(50m) 안의 장소는 새 이동 일정으로 받지 않는다."""
     if distance_meters(origin_lat, origin_lng, dest_lat, dest_lng) < MIN_ROUTE_DISTANCE_M:
         raise ValidationError(
-            {"destination": [f"출발지와 도착지는 {MIN_ROUTE_DISTANCE_M}m 이상 떨어져 있어야 한다."]}
+            {"destination": [f"출발지와 도착지는 {MIN_ROUTE_DISTANCE_M}m 이상 떨어져 있어야 해요."]}
         )
 
 

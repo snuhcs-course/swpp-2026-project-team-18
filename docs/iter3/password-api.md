@@ -27,7 +27,7 @@
 
 - 요청 `{"email", "reset_code", "new_password", "new_password_confirm"}`.
 - **200** `{"access", "refresh", "user": {UserSerializer}}` — 로그인 응답과 같은 모양. 비밀번호를 바꾸고, 새 토큰을 내기 **전에** 기존 refresh 를 모두 취소하고, 코드를 사용 처리한다.
-- 오류: 400 `invalid_reset_code`(틀린 코드·없는 이메일·이미 쓴 코드, 같은 답), 400 `reset_code_expired`, 400 `too_many_attempts`, 400 `invalid`(`details.new_password` 는 Django 검증 메시지, `details.new_password_confirm` 은 "비밀번호가 일치하지 않는다."), 429 `throttled`.
+- 오류: 400 `invalid_reset_code`(틀린 코드·없는 이메일·이미 쓴 코드, 같은 답), 400 `reset_code_expired`, 400 `too_many_attempts`, 400 `invalid`(`details.new_password` 는 Django 검증 메시지, `details.new_password_confirm` 은 "비밀번호가 일치하지 않아요."), 429 `throttled`.
 - 코드를 먼저 확인하고 비밀번호를 검사한다. 비밀번호 검사에서 떨어지면 코드는 그대로 살아 있다(다시 보내면 된다).
 - 스로틀: `password_reset_confirm` IP당 10/시간.
 

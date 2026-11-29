@@ -64,25 +64,25 @@ class RegisterSerializer(serializers.Serializer):
     def validate_email(self, value: str) -> str:
         email = value.strip().lower()
         if User.objects.filter(email=email).exists():
-            raise serializers.ValidationError("이미 가입된 이메일이다.")
+            raise serializers.ValidationError("이미 가입된 이메일이에요.")
         return email
 
     def validate_nickname(self, value: str) -> str:
         nickname = value.strip()
         if not nickname:
-            raise serializers.ValidationError("닉네임을 입력해야 한다.")
+            raise serializers.ValidationError("닉네임을 입력해 주세요.")
         return nickname
 
     def validate_terms_agreed(self, value: bool) -> bool:
         if self.initial_data.get("terms_agreed") is not True:
-            raise serializers.ValidationError("약관에 동의해야 가입할 수 있다.")
+            raise serializers.ValidationError("약관에 동의해야 가입할 수 있어요.")
         return value
 
     def validate(self, attrs):
         if attrs["password"] != attrs["password_confirm"]:
             # 어느 필드의 문제인지 클라이언트가 알 수 있게 필드에 붙인다.
             raise serializers.ValidationError(
-                {"password_confirm": "비밀번호가 일치하지 않는다."}
+                {"password_confirm": "비밀번호가 일치하지 않아요."}
             )
 
         try:

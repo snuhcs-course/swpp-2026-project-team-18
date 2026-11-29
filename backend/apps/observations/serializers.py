@@ -85,13 +85,13 @@ class TripObservationWriteSerializer(serializers.ModelSerializer):
     def validate_event(self, value: Event) -> Event:
         request = self.context.get("request")
         if request is None or value.user_id != request.user.id:
-            raise NotFound("일정을 찾을 수 없다.")
+            raise NotFound("일정을 찾지 못했어요.")
         return value
 
     def validate_client_uuid(self, value: str) -> str:
         key = (value or "").strip()
         if not key:
-            raise serializers.ValidationError("client_uuid 가 필요하다.")
+            raise serializers.ValidationError("client_uuid 가 필요해요.")
         return key[:40]
 
     def validate_accuracy_m(self, value: float | None) -> float | None:
@@ -115,8 +115,8 @@ class TripObservationWriteSerializer(serializers.ModelSerializer):
             return value
         if value > MAX_DWELL_SECONDS:
             raise serializers.ValidationError(
-                f"체류 {value}초는 추적 가능한 시간을 넘는다. "
-                f"{MAX_DWELL_SECONDS}초 이하만 받는다."
+                f"체류 {value}초는 추적할 수 있는 시간을 넘어요. "
+                f"{MAX_DWELL_SECONDS}초 이하만 받아요."
             )
         return value
 
@@ -129,7 +129,7 @@ class TripObservationWriteSerializer(serializers.ModelSerializer):
         kind = attrs.get("kind")
         if kind == TripObservation.Kind.DEPART and attrs.get("dwell_seconds") is not None:
             raise serializers.ValidationError(
-                {"dwell_seconds": "출발 관측에는 체류 시간이 없다."}
+                {"dwell_seconds": "출발 관측에는 체류 시간이 없어요."}
             )
         self._validate_location(attrs)
         self._validate_entered_at(attrs)
@@ -151,7 +151,7 @@ class TripObservationWriteSerializer(serializers.ModelSerializer):
         """
         lat, lng = attrs.get("lat"), attrs.get("lng")
         if (lat is None) != (lng is None):
-            raise serializers.ValidationError({"lat": "lat 과 lng 는 함께 보내야 한다."})
+            raise serializers.ValidationError({"lat": "lat 과 lng 는 함께 보내야 해요."})
 
         detector = attrs.get("detector") or TripObservation.Detector.GPS
         if detector != TripObservation.Detector.GPS:
@@ -169,8 +169,8 @@ class TripObservationWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {
                     "accuracy_m": (
-                        f"오차 {accuracy:.0f}m 인 위치로는 반경 판정을 신뢰할 수 없다. "
-                        f"{MAX_ACCURACY_M:.0f}m 이하만 받는다."
+                        f"오차 {accuracy:.0f}m 인 위치로는 반경 판정을 믿을 수 없어요. "
+                        f"{MAX_ACCURACY_M:.0f}m 이하만 받아요."
                     )
                 }
             )
@@ -189,14 +189,14 @@ class TripObservationWriteSerializer(serializers.ModelSerializer):
             return
         if attrs.get("kind") != TripObservation.Kind.ARRIVE:
             raise serializers.ValidationError(
-                {"entered_at": "반경 진입 시각은 도착 관측에만 있다."}
+                {"entered_at": "반경 진입 시각은 도착 관측에만 있어요."}
             )
         observed = attrs.get("observed_at")
         if observed is None:
             return
         if entered > observed:
             raise serializers.ValidationError(
-                {"entered_at": "반경 진입 시각이 판정 시각보다 늦을 수 없다."}
+                {"entered_at": "반경 진입 시각이 판정 시각보다 늦을 수 없어요."}
             )
         # 초 단위로 내려서 본다. 앱이 `dwell_seconds` 를 같은 차이의 내림으로 보내므로, 체류가
         # 통과하는 관측을 진입 시각 때문에 막지 않는다(막으면 앱 큐가 배치를 통째로 버린다).
@@ -204,20 +204,20 @@ class TripObservationWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {
                     "entered_at": (
-                        f"진입부터 판정까지 {MAX_DWELL_SECONDS}초를 넘을 수 없다. "
-                        "추적 가능한 시간을 넘는다."
+                        f"진입부터 판정까지 {MAX_DWELL_SECONDS}초를 넘을 수 없어요. "
+                        "추적할 수 있는 시간을 넘어요."
                     )
                 }
             )
 
     def validate_lat(self, value: float | None) -> float | None:
         if value is not None and not -90 <= value <= 90:
-            raise serializers.ValidationError("위도 범위를 벗어났다.")
+            raise serializers.ValidationError("위도 범위를 벗어났어요.")
         return value
 
     def validate_lng(self, value: float | None) -> float | None:
         if value is not None and not -180 <= value <= 180:
-            raise serializers.ValidationError("경도 범위를 벗어났다.")
+            raise serializers.ValidationError("경도 범위를 벗어났어요.")
         return value
 
 
@@ -234,10 +234,10 @@ class TripObservationBatchSerializer(serializers.Serializer):
 
     def validate_observations(self, value):
         if not value:
-            raise serializers.ValidationError("관측이 비어 있다.")
+            raise serializers.ValidationError("관측이 비어 있어요.")
         if len(value) > self.MAX_ITEMS:
             raise serializers.ValidationError(
-                f"한 번에 {self.MAX_ITEMS}건까지 보낼 수 있다."
+                f"한 번에 {self.MAX_ITEMS}건까지 보낼 수 있어요."
             )
         return value
 
@@ -276,7 +276,7 @@ class AlarmLogWriteSerializer(serializers.ModelSerializer):
     def validate_client_uuid(self, value: str) -> str:
         key = (value or "").strip()
         if not key:
-            raise serializers.ValidationError("client_uuid 가 필요하다.")
+            raise serializers.ValidationError("client_uuid 가 필요해요.")
         return key[:40]
 
     def validate(self, attrs):
@@ -284,14 +284,14 @@ class AlarmLogWriteSerializer(serializers.ModelSerializer):
         minutes = attrs.get("snooze_minutes")
         if attrs.get("kind") == AlarmLog.Kind.SNOOZED:
             if minutes is None:
-                raise serializers.ValidationError({"snooze_minutes": "미룬 분이 필요하다."})
+                raise serializers.ValidationError({"snooze_minutes": "미룬 분이 필요해요."})
             if not 1 <= minutes <= MAX_SNOOZE_MINUTES:
                 raise serializers.ValidationError(
-                    {"snooze_minutes": f"1~{MAX_SNOOZE_MINUTES}분만 받는다."}
+                    {"snooze_minutes": f"1~{MAX_SNOOZE_MINUTES}분만 받아요."}
                 )
         elif minutes is not None:
             raise serializers.ValidationError(
-                {"snooze_minutes": "미룬 분은 미루기 기록에만 있다."}
+                {"snooze_minutes": "미룬 분은 미루기 기록에만 있어요."}
             )
         return attrs
 
@@ -305,10 +305,10 @@ class AlarmLogBatchSerializer(serializers.Serializer):
 
     def validate_logs(self, value):
         if not value:
-            raise serializers.ValidationError("기록이 비어 있다.")
+            raise serializers.ValidationError("기록이 비어 있어요.")
         if len(value) > self.MAX_ITEMS:
             raise serializers.ValidationError(
-                f"한 번에 {self.MAX_ITEMS}건까지 보낼 수 있다."
+                f"한 번에 {self.MAX_ITEMS}건까지 보낼 수 있어요."
             )
         return resolve_alarm_log_events(value, self.context.get("request"))
 
@@ -330,6 +330,6 @@ def resolve_alarm_log_events(items, request):
         event_id = item.pop("event")
         owner = owners.get(event_id)
         if owner is not None and (user_id is None or owner != user_id):
-            raise NotFound("일정을 찾을 수 없다.")
+            raise NotFound("일정을 찾지 못했어요.")
         item["event_id"] = event_id if owner is not None else None
     return items

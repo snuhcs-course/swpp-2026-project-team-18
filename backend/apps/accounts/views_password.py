@@ -34,7 +34,7 @@ from .models import EmailCode, User
 from .serializers import UserSerializer
 from .social import PLACEHOLDER_DOMAIN
 
-PASSWORD_MISMATCH = "비밀번호가 일치하지 않는다."
+PASSWORD_MISMATCH = "비밀번호가 일치하지 않아요."
 
 
 # --- 오류 -------------------------------------------------------------------
@@ -47,31 +47,31 @@ def _error(name: str, code: str, message: str, http_status: int = 400) -> type[A
     })
 
 
-InvalidResetCode = _error("InvalidResetCode", "invalid_reset_code", "코드가 맞지 않는다.")
-ResetCodeExpired = _error("ResetCodeExpired", "reset_code_expired", "코드가 만료됐다. 다시 요청할 것.")
+InvalidResetCode = _error("InvalidResetCode", "invalid_reset_code", "코드가 맞지 않아요.")
+ResetCodeExpired = _error("ResetCodeExpired", "reset_code_expired", "코드가 만료됐어요. 다시 요청해 주세요.")
 TooManyAttempts = _error(
-    "TooManyAttempts", "too_many_attempts", "코드를 너무 여러 번 틀렸다. 다시 요청할 것."
+    "TooManyAttempts", "too_many_attempts", "코드를 너무 여러 번 틀렸어요. 다시 요청해 주세요."
 )
 InvalidCurrentPassword = _error(
-    "InvalidCurrentPassword", "invalid_current_password", "현재 비밀번호가 맞지 않는다."
+    "InvalidCurrentPassword", "invalid_current_password", "현재 비밀번호가 맞지 않아요."
 )
 PasswordUnchanged = _error(
-    "PasswordUnchanged", "password_unchanged", "지금 비밀번호와 같다."
+    "PasswordUnchanged", "password_unchanged", "지금 비밀번호와 같아요."
 )
 PasswordLoginUnavailable = _error(
     "PasswordLoginUnavailable", "password_login_unavailable",
-    "비밀번호로 로그인하지 않는 계정이다.", status.HTTP_409_CONFLICT,
+    "비밀번호로 로그인하지 않는 계정이에요.", status.HTTP_409_CONFLICT,
 )
-InvalidVerifyCode = _error("InvalidVerifyCode", "invalid_verify_code", "코드가 맞지 않는다.")
+InvalidVerifyCode = _error("InvalidVerifyCode", "invalid_verify_code", "코드가 맞지 않아요.")
 VerifyCodeExpired = _error(
-    "VerifyCodeExpired", "verify_code_expired", "코드가 만료됐다. 다시 요청할 것."
+    "VerifyCodeExpired", "verify_code_expired", "코드가 만료됐어요. 다시 요청해 주세요."
 )
 EmailAlreadyVerified = _error(
-    "EmailAlreadyVerified", "email_already_verified", "이미 인증한 이메일이다.",
+    "EmailAlreadyVerified", "email_already_verified", "이미 인증한 이메일이에요.",
     status.HTTP_409_CONFLICT,
 )
 EmailNotDeliverable = _error(
-    "EmailNotDeliverable", "email_not_deliverable", "메일을 받을 수 없는 주소다.",
+    "EmailNotDeliverable", "email_not_deliverable", "메일을 받을 수 없는 주소예요.",
     status.HTTP_409_CONFLICT,
 )
 

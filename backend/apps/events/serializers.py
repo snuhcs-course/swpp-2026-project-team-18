@@ -337,7 +337,7 @@ class PlaceInputSerializer(serializers.Serializer):
         lat, lng = attrs.get("lat"), attrs.get("lng")
         if lat is not None and lng is not None and not in_service_area(lat, lng):
             raise serializers.ValidationError(
-                {"lat": "국내 좌표만 목적지로 쓸 수 있다."}
+                {"lat": "국내 좌표만 목적지로 쓸 수 있어요."}
             )
         return attrs
 
@@ -390,7 +390,7 @@ class EventWriteSerializer(serializers.ModelSerializer):
         r"^[A-Za-z0-9_-]{8,64}$",
         required=False,
         allow_blank=True,
-        error_messages={"invalid": "client_request_id 는 영문·숫자·-·_ 8~64자여야 한다."},
+        error_messages={"invalid": "client_request_id 는 영문·숫자·-·_ 8~64자여야 해요."},
     )
 
     class Meta:
@@ -423,7 +423,7 @@ class EventWriteSerializer(serializers.ModelSerializer):
 
         place = SavedPlace.objects.filter(user=self.context["request"].user, pk=value).first()
         if place is None:
-            raise serializers.ValidationError("저장한 집이 없다.")
+            raise serializers.ValidationError("저장한 집이 없어요.")
         return place
 
     def validate_place(self, value):
@@ -463,7 +463,7 @@ class EventWriteSerializer(serializers.ModelSerializer):
         days = attrs.get("repeat_weekdays")
         if days and self.instance is None:
             if attrs["start_at"] < timezone.now():
-                raise serializers.ValidationError({"start_at": "반복 시작은 현재 이후로 설정해야 한다."})
+                raise serializers.ValidationError({"start_at": "반복 시작은 지금 이후로 정해 주세요."})
             attrs["repeat_weekdays"] = sorted(set(days))
         # 저장한 집을 고르면 좌표를 그 집으로 맞춘다. 좌표만 바꾸면 저장한 집을 뗀다.
         if "origin_place_id" in attrs:
@@ -478,7 +478,7 @@ class EventWriteSerializer(serializers.ModelSerializer):
         lng = attrs.get("origin_lng", getattr(self.instance, "origin_lng", None))
         if (lat is None) != (lng is None):
             raise serializers.ValidationError(
-                {"origin_lat": "origin_lat 과 origin_lng 는 함께 보내야 한다."}
+                {"origin_lat": "origin_lat 과 origin_lng 는 함께 보내야 해요."}
             )
 
         # 국내 좌표만 받는다. `GET /api/routes/candidates` 는 이미 막고 있었는데
@@ -487,12 +487,12 @@ class EventWriteSerializer(serializers.ModelSerializer):
         # 규칙은 `geo.in_service_area` 한 곳에 둔다.
         if lat is not None and lng is not None and not in_service_area(lat, lng):
             raise serializers.ValidationError(
-                {"origin_lat": "국내 좌표만 출발지로 쓸 수 있다."}
+                {"origin_lat": "국내 좌표만 출발지로 쓸 수 있어요."}
             )
 
         if attrs.get("destination_is_home") and attrs.get("place") is not None:
             raise serializers.ValidationError(
-                {"destination_is_home": "집을 도착지로 고르면 place 를 함께 보낼 수 없다."}
+                {"destination_is_home": "집을 도착지로 고르면 place 를 함께 보낼 수 없어요."}
             )
         # 검색한 장소로 바꾸면 집 선택을 해제한다. 집으로 바꾸면 이전 장소를 비운다.
         if attrs.get("place") is not None and "destination_is_home" not in attrs:
@@ -517,7 +517,7 @@ class EventWriteSerializer(serializers.ModelSerializer):
             destination = candidate.resolve_destination(profile)
             if home and destination is None:
                 raise serializers.ValidationError(
-                    {"destination_is_home": "도착지로 쓸 집 주소를 먼저 설정해야 한다."}
+                    {"destination_is_home": "도착지로 쓸 집 주소를 먼저 설정해 주세요."}
                 )
             origin = candidate.resolve_origin(profile)
             if origin is not None and destination is not None:
@@ -537,13 +537,13 @@ class EventWriteSerializer(serializers.ModelSerializer):
         if key in ("walk", "bicycle") or key in CAR_KEYS or key.startswith("transit:"):
             return key[:120]
         raise serializers.ValidationError(
-            "경로 형식이 올바르지 않다. walk/bicycle/car(:distance) 또는 transit:... 이어야 한다."
+            "경로 형식이 올바르지 않아요. walk/bicycle/car(:distance) 또는 transit:... 이어야 해요."
         )
 
     def validate_title(self, value: str) -> str:
         title = value.strip()
         if not title:
-            raise serializers.ValidationError("제목을 입력해야 한다.")
+            raise serializers.ValidationError("제목을 입력해 주세요.")
         return title
 
     def validate_tag_key(self, value):
@@ -643,13 +643,13 @@ class CalendarEventInputSerializer(serializers.Serializer):
     def validate_external_id(self, value: str) -> str:
         key = (value or "").strip()
         if not key:
-            raise serializers.ValidationError("external_id 를 비울 수 없다.")
+            raise serializers.ValidationError("external_id 를 비울 수 없어요.")
         return key
 
     def validate_title(self, value: str) -> str:
         title = (value or "").strip()
         if not title:
-            raise serializers.ValidationError("제목을 입력해야 한다.")
+            raise serializers.ValidationError("제목을 입력해 주세요.")
         return title
 
     def validate_tag_key(self, value):
@@ -667,7 +667,7 @@ class CalendarEventInputSerializer(serializers.Serializer):
 
         if value <= timezone.now():
             raise serializers.ValidationError(
-                "지난 일정은 가져올 수 없다. 앞으로의 일정만 보낼 것."
+                "지난 일정은 가져올 수 없어요. 앞으로의 일정만 보내 주세요."
             )
         return value
 
@@ -688,10 +688,10 @@ class CalendarImportSerializer(serializers.Serializer):
 
     def validate_events(self, value):
         if not value:
-            raise serializers.ValidationError("가져올 일정이 없다.")
+            raise serializers.ValidationError("가져올 일정이 없어요.")
         if len(value) > self.MAX_ITEMS:
             raise serializers.ValidationError(
-                f"한 번에 {self.MAX_ITEMS}건까지 가져올 수 있다."
+                f"한 번에 {self.MAX_ITEMS}건까지 가져올 수 있어요."
             )
 
         # 같은 요청 안의 중복. 그대로 두면 update_or_create 가 두 번 돌아

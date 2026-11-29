@@ -83,7 +83,7 @@
 2. `POST /api/auth/password/reset/confirm` (인증 없음, 스로틀 `password_reset_confirm` IP당 10/시간)
    - 요청 `{"email": "...", "reset_code": "123456", "new_password": "...", "new_password_confirm": "..."}`.
    - **200** `{"access": "...", "refresh": "...", "user": {UserSerializer}}` (로그인 응답과 같은 모양). 비밀번호를 바꾸고, **새 토큰을 내기 전에** `tokens.revoke_all(user)` 로 기존 refresh 를 모두 취소하고, 코드를 사용 처리한다.
-   - 오류: 400 `invalid_reset_code`(코드가 틀렸거나 없는 이메일, 같은 답), 400 `reset_code_expired`, 400 `too_many_attempts`(코드 하나당 5번 틀리면 그 코드는 죽음), 400 `invalid`(`details.new_password` 는 Django 검증 메시지, `details.new_password_confirm` 은 "비밀번호가 일치하지 않는다."), 429 `throttled`.
+   - 오류: 400 `invalid_reset_code`(코드가 틀렸거나 없는 이메일, 같은 답), 400 `reset_code_expired`, 400 `too_many_attempts`(코드 하나당 5번 틀리면 그 코드는 죽음), 400 `invalid`(`details.new_password` 는 Django 검증 메시지, `details.new_password_confirm` 은 "비밀번호가 일치하지 않아요."), 429 `throttled`.
 3. `POST /api/auth/me/password` (로그인 필요, 스로틀 `password_change` 사용자당 10/시간)
    - 요청 `{"current_password": "...", "new_password": "...", "new_password_confirm": "..."}`.
    - **200** `{"access": "...", "refresh": "...", "revoked": 3}`. 현재 비밀번호를 확인하고 `validate_password(new, user)` 로 검사한 뒤 저장한다. `revoked = tokens.revoke_all(user)` 로 이 기기를 포함한 모든 기기의 refresh 를 취소하고, 이 기기에 새 쌍을 낸다. 앱은 새 쌍을 저장하고 다른 기기는 로그아웃된다고 안내한다.

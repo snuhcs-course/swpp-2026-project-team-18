@@ -143,11 +143,11 @@ class RoutineBlock(models.Model):
             return
 
         if self.pk and self.precondition_id == self.pk:
-            raise ValidationError({"precondition": "자기 자신을 선행 블록으로 둘 수 없다."})
+            raise ValidationError({"precondition": "자기 자신을 선행 블록으로 둘 수 없어요."})
 
         # 소유권. 남의 블록을 가리키면 그 사람의 루틴이 새어 나간다.
         if self.user_id and self.precondition.user_id != self.user_id:
-            raise ValidationError({"precondition": "다른 사용자의 블록을 가리킬 수 없다."})
+            raise ValidationError({"precondition": "다른 사용자의 블록을 가리킬 수 없어요."})
 
         # 순환. 사슬을 거슬러 올라가며 자기 자신을 만나는지 본다.
         seen: set[int] = set()
@@ -156,12 +156,12 @@ class RoutineBlock(models.Model):
         while node is not None:
             depth += 1
             if depth > MAX_PRECONDITION_DEPTH:
-                raise ValidationError({"precondition": "선행 블록 사슬이 너무 깊다."})
+                raise ValidationError({"precondition": "선행 블록 사슬이 너무 깊어요."})
             if self.pk and node.pk == self.pk:
-                raise ValidationError({"precondition": "선행 블록이 순환한다."})
+                raise ValidationError({"precondition": "선행 블록이 순환해요."})
             if node.pk in seen:
                 # 나를 포함하지 않는 순환. 이미 저장된 데이터가 깨진 경우다.
-                raise ValidationError({"precondition": "선행 블록 사슬이 순환한다."})
+                raise ValidationError({"precondition": "선행 블록 사슬이 순환해요."})
             seen.add(node.pk)
             node = node.precondition
 
@@ -213,7 +213,7 @@ class EventBlockSelection(models.Model):
         super().clean()
         if self.event_id and self.block_id:
             if self.event.user_id != self.block.user_id:
-                raise ValidationError("일정과 블록의 소유자가 다르다.")
+                raise ValidationError("일정과 블록의 소유자가 달라요.")
 
 
 class BlockObservation(models.Model):
