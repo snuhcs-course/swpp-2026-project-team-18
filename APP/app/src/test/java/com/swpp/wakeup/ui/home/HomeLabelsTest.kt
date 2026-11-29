@@ -138,5 +138,18 @@ class HomeLabelsTest {
         assertEquals("302동 105호 · 자료구조 및 알고리즘", HomeLabels.heroPlaceTitleLine("302동 105호", "자료구조 및 알고리즘"))
         assertEquals("자료구조 및 알고리즘", HomeLabels.heroPlaceTitleLine(null, "자료구조 및 알고리즘"))
         assertEquals("자료구조 및 알고리즘", HomeLabels.heroPlaceTitleLine(" ", "자료구조 및 알고리즘"))
+        // 제목을 비워 장소 이름이 제목이 된 일정은 한 번만 적는다(11-29 에뮬레이터 "수원역 · 수원역")
+        assertEquals("수원역", HomeLabels.heroPlaceTitleLine("수원역", "수원역"))
+    }
+
+    @Test
+    fun `알람 시각 시트 아래 줄은 제목이 장소 이름이면 장소를 다시 적지 않는다`() {
+        assertEquals("오전 9:00 수원역", HomeLabels.alarmSheetSubtitle("오전 9:00 수원역", "수원역"))
+        assertEquals(
+            "09:00 자료구조 · 302동 105호",
+            HomeLabels.alarmSheetSubtitle("09:00 자료구조", "302동 105호 · 서울 관악구 관악로 1"),
+        )
+        assertEquals("09:00 강남역 스터디 · 강남역", HomeLabels.alarmSheetSubtitle("09:00 강남역 스터디", "강남역"))
+        assertEquals("09:00 수업", HomeLabels.alarmSheetSubtitle("09:00 수업", " "))
     }
 }

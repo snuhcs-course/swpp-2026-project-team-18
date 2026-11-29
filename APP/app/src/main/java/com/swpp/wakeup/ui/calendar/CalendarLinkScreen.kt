@@ -79,7 +79,7 @@ fun CalendarLinkScreen(
 
         // 줄바꿈을 직접 넣는다. 한글은 낱말 경계를 자동으로 지켜 주지 않는다.
         Text(
-            text = "어느 캘린더를\n연동할까?",
+            text = "어느 캘린더를\n연동할까요?",
             color = JitColor.TextPrimary,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,

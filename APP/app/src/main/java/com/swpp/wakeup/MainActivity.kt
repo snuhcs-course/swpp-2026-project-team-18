@@ -556,11 +556,7 @@ private fun MainHost(
         val sheetPlan = alarmTimeSheet.plan?.takeIf { it.eventId == sheetEventId }
         AlarmTimeSheet(
             subtitle = sheetPlan?.let { p ->
-                listOfNotNull(
-                    p.eventTitle.takeIf { it.isNotBlank() },
-                    // 장소는 건물·호수까지만. 뒤의 지번 주소는 시트 제목 줄에 길다.
-                    p.eventPlace.substringBefore(" · ").takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
+                com.swpp.wakeup.ui.home.HomeLabels.alarmSheetSubtitle(p.eventTitle, p.eventPlace)
             },
             options = alarmTimeSheet.options,
             selectionKey = sheetEventId,

@@ -2040,6 +2040,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         ++planLoadGeneration
                         _plan.value = result.data
                     }
+                    // 홈의 [이 알람 확인] 버튼을 바로 거두고, 목록은 조용히 다시 받는다([ConfirmedAlarm]).
+                    _state.update { it.copy(nextAlarm = ConfirmedAlarm.mark(it.nextAlarm, eventId)) }
+                    refresh(silent = true)
                     if (!quiet) notify("알람을 맞췄어요")
                 }
                 is EventRepository.Result.Failure -> {
