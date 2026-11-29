@@ -6,6 +6,9 @@ back-spec.md 5절 공통 규칙:
 
 DRF 기본 응답은 `{"detail": "..."}` 또는 `{"field": ["..."]}` 형태라 클라이언트가
 두 가지를 모두 처리해야 한다. 여기서 하나로 통일해 안드로이드 쪽 파싱을 단순화한다.
+
+라이브러리(DRF·Django·simplejwt)의 **기본** 문구는 여기서 해요체로 바꿔 내보낸다(P28 · N56).
+표와 비교 방법은 `error_messages.py`. 프로젝트가 직접 쓴 문구와 `code` 는 그대로다.
 """
 
 from __future__ import annotations
@@ -13,10 +16,14 @@ from __future__ import annotations
 import logging
 
 from django.conf import settings
-from rest_framework import status
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.http import Http404
+from rest_framework import exceptions, status
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 from rest_framework.views import set_rollback
+
+from .error_messages import polite_detail, polite_throttled
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +90,19 @@ def api_exception_handler(exc, context):
 
     detail = getattr(exc, "detail", None)
     code = str(getattr(exc, "default_code", "") or "error")
+
+    # Django 의 `Http404`·`PermissionDenied` 는 `detail` 이 없다. DRF 가 바꿔 주는 예외(`NotFound`·
+    # `PermissionDenied`)의 문구를 쓴다. 전에는 "요청을 처리하지 못했어요." 가 나갔다. `code` 는 앱이
+    # 분기하는 값이라 전처럼 `error` 로 둔다(P28). (Partly AI-generated (Claude))
+    if detail is None and isinstance(exc, Http404):
+        detail = exceptions.NotFound(*exc.args).detail
+    elif detail is None and isinstance(exc, DjangoPermissionDenied):
+        detail = exceptions.PermissionDenied(*exc.args).detail
+
+    # 라이브러리 기본 문구만 해요체로(N56 · AT-75). 429 는 기다릴 시간을 다시 쓴다.
+    if isinstance(exc, exceptions.Throttled) and isinstance(detail, str):
+        detail = polite_throttled(detail, exc.wait)
+    detail = polite_detail(detail)
 
     if detail is None:
         message = FALLBACK_MESSAGE

@@ -13,6 +13,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from apps.common import request_log
+from apps.common.error_messages import polite_text
 
 from . import tokens
 from .serializers import (
@@ -94,7 +95,11 @@ class PasswordCheckView(GenericAPIView):
             {
                 "min_length": "password_too_short" not in codes,
                 "letters_and_digits": "password_no_letters_and_digits" not in codes,
-                "messages": [message for error in errors for message in error.messages],
+                # 앱이 두 점(8자·영문과 숫자) 밖의 이유로 그대로 보여 준다. Django 기본 문구("너무 흔히 사용되는
+                # 비밀번호입니다.")는 해요체로 바꾼다(P28 · N56). (Partly AI-generated (Claude))
+                "messages": [
+                    polite_text(message) for error in errors for message in error.messages
+                ],
             }
         )
 

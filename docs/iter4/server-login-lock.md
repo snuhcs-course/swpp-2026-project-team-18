@@ -83,7 +83,7 @@ Retry-After: 900
 HTTP/1.1 429 Too Many Requests
 Retry-After: 3588
 
-{"error":{"code":"throttled","message":"요청이 제한되었습니다. 3588 초 후에 사용 가능합니다.","details":{}}}
+{"error":{"code":"throttled","message":"요청이 너무 잦아요. 60분 뒤 다시 시도해 주세요.","details":{}}}
 ```
 
 - 같은 IP 에서 시간당 60번(`REST_FRAMEWORK.DEFAULT_THROTTLE_RATES["login"]`, 성공 · 실패 합산). 다른 스로틀과 같은 공통 모양이다.
