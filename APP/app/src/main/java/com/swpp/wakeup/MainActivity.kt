@@ -1058,6 +1058,8 @@ private fun MainHost(
                     AlarmDecisionScreen(
                         // 다른 일정의 계획을 이 화면에 그리지 않는다(fix/iter4-he-bugs 이식)
                         plan = plan.forEvent(route.eventId),
+                        // 시각 바꾸기 시트가 받아 둔 이 일정의 세 칸. 알약 이름이 서버가 정한 칸을 따른다(P14)
+                        riskOptions = alarmTimeSheet.options?.takeIf { alarmTimeSheet.eventId == route.eventId },
                         planError = planError.messageFor(route.eventId),
                         routeSegments = checkpointState?.takeIf { it.eventId == route.eventId && it.routeKey == baseKey }?.segments,
                         onNeedSegments = viewModel::loadCheckpointsIfNeeded,

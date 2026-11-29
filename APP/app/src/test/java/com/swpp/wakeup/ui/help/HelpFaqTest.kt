@@ -34,8 +34,12 @@ class HelpFaqTest {
 
     @Test
     fun `답은 코드의 실제 값을 말한다`() {
-        // planning/risk_options.py
-        assertTrue(HelpFaq.item(HelpTopic.RISK_LEVELS).answer.containsAll("97번", "90번", "65번"))
+        // planning/risk_options.py — 기준 τ .97 · .90 · .65 를 5분 간격으로 벌려도(P14 spread_taus) 여유 있게는
+        // .97 이상, 빠듯하게는 .65 이하, 보통은 그 사이다. 고정 숫자("97번, 보통은 90번")로 말하지 않는다.
+        val risk = HelpFaq.item(HelpTopic.RISK_LEVELS).answer
+        assertTrue(risk.containsAll("97번 이상", "65번 이하", "대개 90번", "5분 이상"))
+        assertFalse(risk.contains("여유 있게는 97번,"))
+        assertFalse(risk.contains("τ"))
         // planning/buffers.py MIN 4 · MAX 15 · 늘릴 때 5 · 줄일 때 2, train-models.yml 23:17, refresh 7일
         assertTrue(
             HelpFaq.item(HelpTopic.LEARNING).answer

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swpp.wakeup.data.repository.EventScope
 import com.swpp.wakeup.domain.model.AlarmPlanView
+import com.swpp.wakeup.domain.model.RiskOptionsView
 import com.swpp.wakeup.domain.model.ConfidenceView
 import com.swpp.wakeup.domain.model.PlanRow
 import com.swpp.wakeup.domain.model.PrepBlockLine
@@ -139,6 +140,8 @@ fun AlarmDecisionScreen(
     onRouteMapGestureEnd: (pan: Offset, zoom: Float, metersPerPixel: Double) -> Unit =
         { _, _, _ -> },
     onRouteMapRecenter: () -> Unit = {},
+    /** 이 일정의 risk-options(시각 바꾸기 시트가 받아 둔 것). 알약의 칸 이름을 정하는 데 쓴다. 없으면 τ 로 정한다(P14) */
+    riskOptions: RiskOptionsView? = null,
     /** "안 감으로 표시"(skip-event-api.md §6) */
     onSkip: () -> Unit = {},
     /** "안 감" 표시 되돌리기 */
@@ -287,6 +290,7 @@ fun AlarmDecisionScreen(
                     onConfirm = onConfirmAlarm,
                     confirmBusy = confirmBusy,
                     canConfirm = false, // P21: confirmation is pinned below the scroll content.
+                    riskOptions = riskOptions,
                 )
             }
             // 답을 기다리는 "바꿀까요" 제안(BE-H3d). 알람 카드 바로 아래 — 바뀔 시각과 같이 읽힌다.
@@ -568,6 +572,7 @@ private fun AlarmCard(
     onConfirm: () -> Unit,
     confirmBusy: Boolean,
     canConfirm: Boolean,
+    riskOptions: RiskOptionsView? = null,
 ) {
     val shape = RoundedCornerShape(JitRadius.Card)
     Column(
@@ -581,7 +586,7 @@ private fun AlarmCard(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("알람", color = JitColor.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(6.dp))
-            AlarmDecisionLogic.pill(plan)?.let { pill ->
+            AlarmDecisionLogic.pill(plan, riskOptions)?.let { pill ->
                 Pill(text = pill.text, color = JitColor.Accent, tag = "plan_pill")
             }
             Spacer(Modifier.weight(1f))

@@ -5,6 +5,7 @@ import com.swpp.wakeup.domain.model.AlarmPlanView
 import com.swpp.wakeup.domain.model.AlarmTimeChoice
 import com.swpp.wakeup.domain.model.PlanRow
 import com.swpp.wakeup.domain.model.RiskOptionView
+import com.swpp.wakeup.domain.model.RiskOptionsView
 import com.swpp.wakeup.ui.events.AlarmConfirmText
 import com.swpp.wakeup.ui.events.AlarmConfirmView
 import com.swpp.wakeup.ui.help.OnTimeSheetText
@@ -29,20 +30,42 @@ object AlarmDecisionLogic {
 
     data class Pill(val text: String, val kind: PillKind)
 
-    private val PRESET_TAUS = mapOf(
-        RiskOptionView.KEY_SAFE to .97,
-        RiskOptionView.KEY_NORMAL to .90,
-        RiskOptionView.KEY_GAMBLE to .65,
-    )
+    /**
+     * 세 칸의 기준 τ(서버 `risk_options.OPTIONS`). 서버는 세 칸의 알람이 5분 넘게 떨어지도록 τ 를 벌리지만(P14,
+     * `spread_taus`), 추천 칸에서 바깥쪽으로만, 이웃 칸의 기준 τ 를 넘지 않게 옮긴다. 그래서 여유 있게는 늘
+     * [SAFE_TAU] 이상, 빠듯하게는 늘 [GAMBLE_TAU] 이하, 보통은 그 사이다.
+     */
+    private const val SAFE_TAU = .97
+    private const val GAMBLE_TAU = .65
+    private const val TAU_EPSILON = 1e-6
+
+    /**
+     * 적용 τ 가 어느 칸인가. 서버가 알려 준 칸(risk-options 의 `selected_key`, 아니면 τ 가 같은 칸)이 먼저다.
+     * 시트를 열기 전이라 risk-options 가 없으면 기준 τ 와 견줘 쪽으로 나눈다 — 벌린 τ(예 0.85 · 0.99)도 맞는 칸이 된다.
+     */
+    fun presetKeyOf(tau: Double?, options: RiskOptionsView? = null): String? {
+        val value = tau?.takeIf { it.isFinite() } ?: return null
+        options?.let { o ->
+            o.selectedKey?.takeIf { key -> o.option(key)?.tau?.let { kotlin.math.abs(it - value) < TAU_EPSILON } ?: true }
+                ?.let { return it }
+            o.options.firstOrNull { kotlin.math.abs(it.tau - value) < TAU_EPSILON }?.let { return it.key }
+        }
+        return when {
+            value >= SAFE_TAU - TAU_EPSILON -> RiskOptionView.KEY_SAFE
+            value <= GAMBLE_TAU + TAU_EPSILON -> RiskOptionView.KEY_GAMBLE
+            else -> RiskOptionView.KEY_NORMAL
+        }
+    }
 
     /**
      * 알람 줄 옆 알약. 사용자가 세 칸 중 하나를 골랐으면 그 칸 이름, 아니면(일정 종류 · 프로필 기본값을 그대로
      * 쓰는 중) "추천". 직접 정한 시각이면 알약을 달지 않는다(null) — 11-18 사용자: "직접 정한 시각" 문구는 필요 없다.
      * 추천 칸이 무엇인지 앱이 짐작하지 않는다 — 시각 바꾸기 시트의 "추천" 표시는 서버 `recommended_key` 를 쓴다(BE-H3e).
+     * [options] 는 그 일정의 risk-options(있으면). 칸 이름은 [presetKeyOf] 로 정한다.
      */
-    fun pill(plan: AlarmPlanView): Pill? {
+    fun pill(plan: AlarmPlanView, options: RiskOptionsView? = null): Pill? {
         if (plan.userAlarm) return null
-        val appliedKey = plan.tauUsed?.let { tau -> PRESET_TAUS.entries.firstOrNull { kotlin.math.abs(it.value - tau) < 1e-6 }?.key }
+        val appliedKey = presetKeyOf(plan.tauUsed, options)
         val picked = plan.tauSourceLabel == AlarmTimeChoice.MANUAL_TAU_SOURCE
         return if (picked && appliedKey != null) Pill(AlarmTimeChoice.quickLabel(appliedKey, appliedKey), PillKind.PRESET)
         else Pill("추천", PillKind.RECOMMENDED)

@@ -5,6 +5,8 @@ import com.swpp.wakeup.domain.model.AlarmPlanView
 import com.swpp.wakeup.domain.model.AlarmTimeChoice
 import com.swpp.wakeup.domain.model.ConfidenceView
 import com.swpp.wakeup.domain.model.PlanRow
+import com.swpp.wakeup.domain.model.RiskOptionView
+import com.swpp.wakeup.domain.model.RiskOptionsView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -84,6 +86,35 @@ class AlarmDecisionLogicTest {
         // 종류 기본값(세 칸에 없는 τ)은 그 일정의 추천이다
         assertEquals("추천", AlarmDecisionLogic.pill(plan(tau = .95, tauSource = "시험 일정 기본값"))?.text)
         assertNull("직접 정한 시각에는 알약을 달지 않는다(11-18)", AlarmDecisionLogic.pill(plan(userAlarm = true)))
+    }
+
+    // Partly AI-generated (Claude) — P14
+    @Test
+    fun `알약 글자 - 서버가 벌린 τ 도 맞는 칸 이름이다`() {
+        fun picked(tau: Double, options: RiskOptionsView? = null) =
+            AlarmDecisionLogic.pill(plan(tau = tau, tauSource = AlarmTimeChoice.MANUAL_TAU_SOURCE), options)?.text
+        // risk-options 가 없을 때: 여유 있게는 .97 이상, 빠듯하게는 .65 이하, 보통은 그 사이(spread_taus 의 불변식)
+        assertEquals("여유 있게", picked(.99))
+        assertEquals("여유 있게", picked(.999))
+        assertEquals("보통", picked(.85)) // 추천 칸이 여유 있게일 때 아래로 벌린 보통
+        assertEquals("보통", picked(.94)) // 추천 칸이 빠듯하게일 때 위로 벌린 보통
+        assertEquals("빠듯하게", picked(.55))
+
+        // risk-options 가 있으면 서버가 알려 준 칸이 먼저다
+        fun option(key: String, tau: Double) = RiskOptionView(key, key, "7:00", "AM", 80, null, tau)
+        val spread = RiskOptionsView(
+            options = listOf(option("safe", .97), option("normal", .8), option("gamble", .6)),
+            selectedKey = "normal",
+            autoAdjusted = false,
+            autoReason = null,
+            distribution = null,
+        )
+        assertEquals("보통", picked(.8, spread))
+        // selected_key 가 지금 τ 와 맞지 않으면(오래된 응답) τ 가 같은 칸, 그것도 없으면 쪽으로 나눈다
+        assertEquals("빠듯하게", picked(.6, spread))
+        assertEquals("여유 있게", picked(.98, spread))
+        assertEquals(RiskOptionView.KEY_NORMAL, AlarmDecisionLogic.presetKeyOf(.9))
+        assertNull(AlarmDecisionLogic.presetKeyOf(null))
     }
 
     @Test
