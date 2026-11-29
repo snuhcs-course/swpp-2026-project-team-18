@@ -30,7 +30,8 @@ from pathlib import Path
 APPS = Path(__file__).resolve().parents[2]
 
 # 해라체 · 합니다체 문장 끝. "보다 " 같은 조사는 마침표가 없어서 걸리지 않는다.
-NOT_POLITE = re.compile(r"(?<!요)다\.(\s|$)|니다|할 것\.(\s|$)")
+# "없는 태그다: {key}" 처럼 마침표 대신 콜론 뒤에 값이 붙는 문장도 같은 끝으로 본다.
+NOT_POLITE = re.compile(r"(?<!요)다[.:](\s|$)|니다|할 것\.(\s|$)")
 
 SKIP_PARTS = {"tests", "migrations", "management", "__pycache__"}
 SKIP_NAMES = {"admin.py", "checks.py"}
@@ -94,10 +95,11 @@ def server_strings() -> list[tuple[str, int, str]]:
 
 def test_the_rule():
     for bad in ("제목을 입력해야 한다.", "없는 종류다.", "코드가 만료됐다. 다시 요청할 것.",
-                "다시 시도할 것.", "불러왔습니다.", "한 번에 {}건까지 보낼 수 있다."):
+                "다시 시도할 것.", "불러왔습니다.", "한 번에 {}건까지 보낼 수 있다.", "없는 태그다: {}"):
         assert NOT_POLITE.search(bad), bad
     for good in ("제목을 입력해 주세요.", "없는 종류예요.", "다음 주에는 지금보다 ", "경로 조회 실패",
-                 "일정 장소 없음", "코드가 만료됐어요. 다시 요청해 주세요.", "다음"):
+                 "일정 장소 없음", "코드가 만료됐어요. 다시 요청해 주세요.", "다음",
+                 "없는 종류예요: {}"):
         assert not NOT_POLITE.search(good), good
 
 

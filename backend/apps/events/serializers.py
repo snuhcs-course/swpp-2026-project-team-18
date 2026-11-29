@@ -553,7 +553,7 @@ class EventWriteSerializer(serializers.ModelSerializer):
         # 남이 만든 종류는 없는 것과 같다(BE-21). 키를 알아도 붙일 수 없다.
         user = self.context["request"].user
         if not EventTag.objects.visible_to(user).filter(key=key).exists():
-            raise serializers.ValidationError(f"없는 태그다: {key}")
+            raise serializers.ValidationError(f"없는 종류예요: {key}")
         return key
 
     @transaction.atomic
@@ -659,7 +659,7 @@ class CalendarEventInputSerializer(serializers.Serializer):
         # 남이 만든 종류는 없는 것과 같다(BE-21). 키를 알아도 붙일 수 없다.
         user = self.context["request"].user
         if not EventTag.objects.visible_to(user).filter(key=key).exists():
-            raise serializers.ValidationError(f"없는 태그다: {key}")
+            raise serializers.ValidationError(f"없는 종류예요: {key}")
         return key
 
     def validate_start_at(self, value):
@@ -700,6 +700,6 @@ class CalendarImportSerializer(serializers.Serializer):
         for row in value:
             key = row["external_id"]
             if key in seen:
-                raise serializers.ValidationError(f"external_id 가 중복됐다: {key}")
+                raise serializers.ValidationError(f"같은 캘린더 일정이 두 번 들어 있어요: {key}")
             seen.add(key)
         return value
