@@ -426,3 +426,36 @@ class TestApi:
 
         assert res.status_code == 200
         assert res.data["buffer"]["adjustments"][0]["minutes"] == 14
+
+
+class TestManualArrivalsAway:
+    """목적지 100m 밖이 확실한 직접 도착은 리포트에는 남고 버퍼 학습에서만 빠진다(P17)."""
+
+    def _manual(self, event, *, distance, accuracy=10.0):
+        TripObservation.objects.filter(event=event).delete()
+        TripObservation.objects.create(
+            user=event.user, event=event, kind=TripObservation.Kind.ARRIVE,
+            detector=TripObservation.Detector.MANUAL,
+            observed_at=event.start_at - timedelta(minutes=8),
+            accuracy_m=accuracy, distance_m=distance, client_uuid=f"manual-{event.pk}",
+        )
+
+    def test_far_manual_arrival_is_left_out(self, user, place):
+        far = morning(user, place, days_ago=1, slack=8)
+        self._manual(far, distance=400.0)
+        morning(user, place, days_ago=2, slack=3)
+
+        got = buffers.recent_mornings(user, since=None)
+
+        assert [m.slack for m in got] == [3]
+        assert any(o.event.pk == far.pk for o in reports.collect_outcomes(user))
+
+    def test_near_and_unknown_manual_arrivals_still_count(self, user, place):
+        near = morning(user, place, days_ago=1, slack=8)
+        self._manual(near, distance=40.0)
+        unknown = morning(user, place, days_ago=2, slack=8)
+        self._manual(unknown, distance=150.0, accuracy=200.0)
+
+        got = buffers.recent_mornings(user, since=None)
+
+        assert len(got) == 2

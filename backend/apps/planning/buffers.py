@@ -30,7 +30,7 @@
   그중 2번이 약속보다 더 늦어야 하고, 줄이려면 3번 모두 버퍼를 쓰지 않아야 한다.
 - 지각·여유는 주간 리포트와 같은 정의다(`reports.services.collect_outcomes`, 일정 시작 −
   실제 도착, GPS 판정이 먼저). 리포트가 "지각 3번" 이라고 하는데 버퍼가 다른 수를 세면
-  조정 이유를 설명할 수 없다.
+  조정 이유를 설명할 수 없다. 단 목적지 100m 밖이 확실한 직접 도착(`far`)은 버퍼에서만 뺀다.
 - 버퍼·정시 확률은 결정 시점 계획(`history.decision_revisions`)에서 읽는다. 알람이 울린 뒤
   다시 계산된 값은 사용자가 따른 계획이 아니다. 이력이 없는 오래된 일정은 지금 계획을 쓴다.
   정시 확률이 없는 계획(변동성을 모름)은 τ 를 약속으로 본다.
@@ -147,12 +147,19 @@ def current(user_id: int) -> Buffer:
 
 def recent_mornings(user, since: datetime | None) -> list[Morning]:
     """`since` 뒤에 결정된 지난 아침 중 도착 기록이 있는 최근 것들. 최근 것부터."""
+    from apps.observations.selection import POSITION_FAR
     from apps.reports.services import collect_outcomes
 
     start = timezone.now() - timedelta(days=LOOKBACK_DAYS)
     if since is not None:
         start = max(start, since)
-    outcomes = [o for o in collect_outcomes(user, since=start) if o.slack_minutes is not None]
+    # 목적지 100m 밖이 확실한 직접 도착(`far`)은 리포트에는 남기되 버퍼 학습에서는 뺀다.
+    # 그 시각은 목적지에 닿은 시각이 아니라서, 세면 여유를 실제보다 크게 본다(P17).
+    outcomes = [
+        o
+        for o in collect_outcomes(user, since=start)
+        if o.slack_minutes is not None and o.arrival_position != POSITION_FAR
+    ]
     revisions = history.decision_revisions(o.event.pk for o in outcomes)
 
     mornings: list[Morning] = []
