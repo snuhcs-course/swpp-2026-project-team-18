@@ -284,9 +284,10 @@ from datetime import timedelta  # noqa: E402
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=14),
-    # 갱신 때 refresh 도 새로 주고 옛것은 취소한다. **기본은 꺼짐이다.** 지금 앱
-    # (`AuthInterceptor.kt`)은 갱신 응답의 새 refresh 를 저장하지 않아서, 켜면 설치된 앱이 첫
-    # 갱신 뒤 모두 로그아웃된다. 앱을 고쳐 배포한 뒤 `JWT_ROTATE_REFRESH_TOKENS=1` 로 켠다.
+    # 갱신 때 refresh 도 새로 주고 옛것은 취소한다. **기본은 꺼짐이다.** 앱은 11-02(cf75443, 0.14.0
+    # 이후 빌드)부터 갱신 응답의 새 refresh 를 저장한다. 그 전 빌드는 켜면 두 번째 갱신에서
+    # 로그아웃된다. 켜기 전 조건(서버에 회전한 refresh 기록이 배포됐는지, 옛 빌드가 남았는지)과 남는
+    # 위험은 docs/iter5/server-p28.md 3절(N52). 켤 때 `JWT_ROTATE_REFRESH_TOKENS=1`.
     "ROTATE_REFRESH_TOKENS": (os.getenv("JWT_ROTATE_REFRESH_TOKENS") or "0").strip() == "1",
     "BLACKLIST_AFTER_ROTATION": True,
 }

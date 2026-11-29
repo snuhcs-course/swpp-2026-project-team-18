@@ -1,7 +1,6 @@
 """인증 라우팅. config/urls.py 에서 `api/auth/` 아래로 include 된다."""
 
 from django.urls import path
-from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
     LoginView,
@@ -9,6 +8,7 @@ from .views import (
     LogoutView,
     MeView,
     PasswordCheckView,
+    RefreshView,
     RegisterView,
 )
 from .views_learning import LearningResetView
@@ -39,7 +39,7 @@ urlpatterns = [
         "me/email/verify/confirm", EmailVerifyConfirmView.as_view(), name="email_verify_confirm"
     ),
     path("token", LoginView.as_view(), name="token_obtain_pair"),
-    path("token/refresh", TokenRefreshView.as_view(), name="token_refresh"),
+    path("token/refresh", RefreshView.as_view(), name="token_refresh"),
     path("logout", LogoutView.as_view(), name="logout"),
     path("me", MeView.as_view(), name="me"),
     path("me/logout-all", LogoutAllView.as_view(), name="logout_all"),

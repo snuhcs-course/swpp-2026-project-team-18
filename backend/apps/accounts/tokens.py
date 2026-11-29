@@ -15,10 +15,12 @@ access 를 받았다. 이제 서버가 취소 목록을 두고 갱신(`token/ref
 **access 는 취소하지 않는다.** 매 요청마다 목록을 조회하지 않으려는 SimpleJWT 설계라서, 취소한
 뒤에도 남은 access 는 만료(최대 30분)까지 통한다. 앱은 로그아웃할 때 access 도 지운다.
 
-**회전은 기본으로 꺼 둔다.** 회전을 켜면 갱신 응답에 새 refresh 가 오고 옛것은 취소된다. 지금
-앱(`AuthInterceptor.kt`)은 새 refresh 를 저장하지 않아서, 켜는 순간 설치된 앱이 첫 갱신(로그인
-30분 뒤) 다음에 모두 로그아웃된다. 앱이 저장하도록 고쳐 배포한 뒤 환경변수
-`JWT_ROTATE_REFRESH_TOKENS=1` 로 켠다.
+**회전은 기본으로 꺼 둔다.** 회전을 켜면 갱신 응답에 새 refresh 가 오고 옛것은 취소된다. 앱은
+11-02(cf75443, 0.14.0 이후 빌드)부터 새 refresh 를 저장한다. 그 전 빌드는 켜는 순간 두 번째 갱신에서
+로그아웃된다. 켜도 되는 조건과 남는 위험은 `docs/iter5/server-p28.md` 3절(N52).
+
+회전한 refresh 는 SimpleJWT 5.3 이 발급 기록(`OutstandingToken`)에 남기지 않는다. 그러면 모든 기기
+로그아웃 · 비밀번호 변경(`revoke_all`)이 그것을 놓친다. 갱신 뷰가 `record` 로 남긴다(P28).
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.state import token_backend
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.utils import datetime_from_epoch
 
 
 def revoke(raw: str) -> None:
@@ -63,3 +66,31 @@ def revoke_all(user) -> int:
     rows = [BlacklistedToken(token=token) for token in live]
     BlacklistedToken.objects.bulk_create(rows, ignore_conflicts=True)
     return len(rows)
+
+
+def record(raw: str) -> None:
+    """갱신 회전으로 새로 낸 refresh 를 발급 기록(`OutstandingToken`)에 남긴다 (P28 · N52).
+
+    로그인 · 가입 · 소셜 로그인은 `RefreshToken.for_user` 가 남긴다. 회전한 refresh 는 SimpleJWT 5.3 의
+    갱신 serializer 가 남기지 않아서 `revoke_all` 이 그것을 찾지 못했다 — 회전을 켜면 모든 기기
+    로그아웃 · 비밀번호 변경 뒤에도 갱신한 기기가 로그인된 채 남는다. 같은 jti 가 이미 있으면 그대로 둔다.
+    (Partly AI-generated (Claude))
+    """
+    from django.contrib.auth import get_user_model
+
+    token = RefreshToken(raw, verify=False)
+    user_id = token.payload.get(api_settings.USER_ID_CLAIM)
+    user = (
+        get_user_model().objects.filter(**{api_settings.USER_ID_FIELD: user_id}).first()
+        if user_id is not None
+        else None
+    )
+    OutstandingToken.objects.get_or_create(
+        jti=token[api_settings.JTI_CLAIM],
+        defaults={
+            "user": user,
+            "token": raw,
+            "created_at": datetime_from_epoch(token["iat"]),
+            "expires_at": datetime_from_epoch(token["exp"]),
+        },
+    )

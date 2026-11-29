@@ -13,13 +13,13 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import exceptions, serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 
 # 집도 출발지다. 일정의 `origin_*` 과 같은 범위 규칙을 써야 한다.
 from apps.events.geo import in_service_area
 from apps.common import request_log
 
-from . import login_lock
+from . import login_lock, tokens
 from .models import Profile, User
 
 # 앱(`AuthRepository.login`)은 401 에서 이 문구를 그대로 보인다(문자열을 비교하지는 않는다).
@@ -305,6 +305,22 @@ class ProfileSerializer(serializers.ModelSerializer):
         if validated_data:
             instance.save(update_fields=list(validated_data))
         return instance
+
+
+class RefreshSerializer(TokenRefreshSerializer):
+    """`POST /api/auth/token/refresh`. SimpleJWT 와 같고, 회전한 refresh 를 발급 기록에 남긴다 (N52).
+
+    회전이 꺼져 있으면(기본) 응답에 `refresh` 가 없고 하는 일도 SimpleJWT 와 같다. 켜져 있으면 옛 refresh
+    취소와 새 refresh 기록을 한 트랜잭션에서 한다 — 기록하지 못하면 옛것도 취소하지 않는다.
+    (Partly AI-generated (Claude))
+    """
+
+    def validate(self, attrs):
+        with transaction.atomic():
+            data = super().validate(attrs)
+            if data.get("refresh"):
+                tokens.record(data["refresh"])
+        return data
 
 
 class LogoutSerializer(serializers.Serializer):

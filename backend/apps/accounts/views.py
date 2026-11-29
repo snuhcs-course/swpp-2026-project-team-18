@@ -10,7 +10,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.common import request_log
 from apps.common.error_messages import polite_text
@@ -20,6 +20,7 @@ from .serializers import (
     LoginSerializer,
     LogoutSerializer,
     PasswordCheckSerializer,
+    RefreshSerializer,
     RegisterSerializer,
     UserSerializer,
 )
@@ -116,6 +117,16 @@ class MeView(RetrieveAPIView):
 
     def get_object(self):
         return self.request.user
+
+
+class RefreshView(TokenRefreshView):
+    """POST /api/auth/token/refresh — `{refresh}` → `{access}` (회전을 켜면 `{access, refresh}`).
+
+    SimpleJWT 갱신 뷰와 같다. serializer 만 회전한 refresh 를 발급 기록에 남기는 것으로 바꾼다
+    (`RefreshSerializer`, N52). (Partly AI-generated (Claude))
+    """
+
+    serializer_class = RefreshSerializer
 
 
 # Partly AI-generated (Claude)

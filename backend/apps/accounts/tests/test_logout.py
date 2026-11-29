@@ -3,7 +3,7 @@
 
 전에는 서버가 refresh 를 무효로 만들 방법이 없었다. 로그아웃해도 그 refresh 는 14일 동안 새
 access 를 받았다. 이 파일은 취소한 refresh 가 갱신에서 거절되는 것과, **기존 로그인·갱신은
-그대로인 것**(회전은 기본 꺼짐, 지금 앱이 새 refresh 를 저장하지 않는다)을 고정한다.
+그대로인 것**(회전은 기본 꺼짐)을 고정한다. 회전을 켰을 때는 test_refresh_rotation.py.
 """
 
 from __future__ import annotations
@@ -204,7 +204,7 @@ class TestRevokeAll:
 
 @pytest.mark.integration
 class TestRotation:
-    """앱이 새 refresh 를 저장하도록 고친 뒤 `JWT_ROTATE_REFRESH_TOKENS=1` 로 켠다."""
+    """`JWT_ROTATE_REFRESH_TOKENS=1` 일 때. 켜도 되는지는 docs/iter5/server-p28.md 3절."""
 
     @pytest.fixture(autouse=True)
     def rotate(self, monkeypatch):

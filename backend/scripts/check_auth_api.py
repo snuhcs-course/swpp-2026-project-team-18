@@ -190,6 +190,8 @@ check("잘못된 토큰 401", st == 401, f"status={st} code={code} message={msg!
 # 12) refresh 로 access 재발급
 st, body = call("POST", "/api/auth/token/refresh", {"refresh": refresh})
 new_access = body.get("access")
+# 서버가 회전을 켰으면(`JWT_ROTATE_REFRESH_TOKENS=1`) 새 refresh 도 온다(N52, docs/iter5/server-p28.md 3절).
+rotated = body.get("refresh")
 check("refresh 200", st == 200 and new_access, f"status={st} access={'있음' if new_access else '없음'}")
 
 # 13) 재발급한 access 가 실제로 통하는지
@@ -198,10 +200,20 @@ if new_access:
     check("재발급 access 로 me 200", st == 200 and body.get("email") == EMAIL,
           f"status={st} email={body.get('email')}")
 
-# 13-1) 같은 refresh 를 다시 써도 된다(회전 꺼짐). 지금 앱은 새 refresh 를 저장하지 않는다.
+# 13-1) 회전 꺼짐(기본): 같은 refresh 를 다시 써도 된다. 회전 켜짐: 옛 refresh 는 401 이고 새 refresh 가
+# 통한다. 앱(0.15.1 이후)은 두 경우 모두 동작한다. (Partly AI-generated (Claude))
 st, body = call("POST", "/api/auth/token/refresh", {"refresh": refresh})
-check("같은 refresh 재사용 200", st == 200 and "refresh" not in body,
-      f"status={st} keys={sorted(body)}")
+if rotated:
+    code, msg = err(body)
+    check("회전: 옛 refresh 재사용 401", st == 401 and code == "token_not_valid",
+          f"status={st} code={code}")
+    st, body = call("POST", "/api/auth/token/refresh", {"refresh": rotated})
+    check("회전: 새 refresh 200 · 다시 새 refresh", st == 200 and bool(body.get("refresh")),
+          f"status={st} keys={sorted(body)}")
+    refresh = body.get("refresh") or rotated  # 아래 로그아웃은 지금 쓰는 refresh 로 한다
+else:
+    check("같은 refresh 재사용 200", st == 200 and "refresh" not in body,
+          f"status={st} keys={sorted(body)}")
 
 # 13-2) 로그아웃하면 그 refresh 로 더는 재발급되지 않는다. 두 번 해도 204.
 st, _ = call("POST", "/api/auth/logout", {"refresh": refresh})
