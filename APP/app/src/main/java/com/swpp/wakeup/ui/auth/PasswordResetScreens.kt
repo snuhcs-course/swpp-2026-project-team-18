@@ -80,7 +80,7 @@ fun PasswordResetRequestScreen(
         Text(
             text = "카카오·Google로만 가입한 계정은 비밀번호가 없어요",
             color = JitColor.TextSecondary,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
         )
 
         if (error != null) ErrorText(error)

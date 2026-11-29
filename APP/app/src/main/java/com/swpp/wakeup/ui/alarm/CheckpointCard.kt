@@ -84,7 +84,7 @@ fun checkpointRows(
 @Composable
 fun CheckpointCard(rows: List<CheckpointRow>, timed: Boolean, modifier: Modifier = Modifier) {
     JitCard(modifier = modifier.testTag("trip_checkpoints"), padding = 14.dp, gap = 9.dp) {
-        Text("경로 정류장", color = JitColor.TextSecondary, fontSize = 11.sp)
+        Text("경로 정류장", color = JitColor.TextSecondary, fontSize = 12.sp)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -98,7 +98,7 @@ fun CheckpointCard(rows: List<CheckpointRow>, timed: Boolean, modifier: Modifier
                 "출발 시각을 몰라 시각은 빼고 보여 드려요"
             },
             color = JitColor.TextSecondary,
-            fontSize = 9.sp,
+            fontSize = 12.sp,
             modifier = Modifier.testTag("trip_checkpoints_note"),
         )
     }
@@ -128,7 +128,7 @@ private fun CheckpointRowView(row: CheckpointRow) {
                 )
                 row.line?.let { TransitLineChips(it) }
             }
-            Text(text = row.sub, color = JitColor.TextSecondary, fontSize = 10.sp)
+            Text(text = row.sub, color = JitColor.TextSecondary, fontSize = 12.sp)
         }
         row.timeLabel?.let {
             Spacer(Modifier.width(8.dp))

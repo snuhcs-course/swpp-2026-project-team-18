@@ -145,7 +145,7 @@ private fun CalendarRow(
                 Text(
                     text = it,
                     color = JitColor.TextSecondary,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -213,18 +213,18 @@ fun CalendarLinkStatus(
                 Text(
                     text = "기기 캘린더 목록과 일정을 읽기만 해요. 캘린더를 고치지 않아요",
                     color = JitColor.TextSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
                 Text(
                     text = "권한 없이도 일정을 직접 입력해 쓸 수 있어요",
                     color = JitColor.TextSecondary,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                 )
                 if (link.permission == CalendarPermission.DENIED) {
                     Text(
                         text = "권한이 거절됐어요 · 기기 설정의 앱 권한에서 켤 수 있어요",
                         color = JitColor.Amber,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                     )
                 }
                 Spacer(Modifier.height(2.dp))
@@ -247,7 +247,7 @@ fun CalendarLinkStatus(
                 Text(
                     text = "기기 설정에서 구글 등 계정을 추가하면 그 캘린더가 여기 나와요",
                     color = JitColor.TextSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
                 // 계정이 있는데도 비어 있으면 대개 동기화나 구글의 공유 설정이 꺼져 있다.
                 help?.let {
@@ -315,7 +315,7 @@ fun CalendarHelp(
             Text(
                 text = "캘린더가 안 보이면",
                 color = JitColor.TextSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -357,7 +357,7 @@ fun CalendarHelpToggle(
         Text(
             text = if (open) "캘린더가 안 보이면 ⌃" else "캘린더가 안 보이면 ›",
             color = JitColor.Accent,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .minimumInteractiveComponentSize()
@@ -383,7 +383,7 @@ private fun HelpLine(label: String, text: String) {
             append(text)
         },
         color = JitColor.TextSecondary,
-        fontSize = 10.sp,
+        fontSize = 12.sp,
         lineHeight = 15.sp,
     )
 }
@@ -394,7 +394,7 @@ private fun HelpLink(label: String, onClick: () -> Unit, tag: String) {
     Text(
         text = label,
         color = JitColor.Accent,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier
             .minimumInteractiveComponentSize()

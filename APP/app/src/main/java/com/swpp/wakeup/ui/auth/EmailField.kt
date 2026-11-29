@@ -65,7 +65,7 @@ internal fun EmailField(
                 text = EMAIL_FORMAT_ERROR,
                 modifier = Modifier.testTag(errorTag),
                 color = JitColor.Red,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Normal,
             )
         }

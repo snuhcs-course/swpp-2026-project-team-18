@@ -76,8 +76,8 @@ internal fun NicknameField(
             Text(
                 text = error ?: NicknameRule.HINT,
                 color = if (error != null) JitColor.Red else JitColor.TextSecondary,
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
                 modifier = Modifier
                     .weight(1f)
                     .testTag(if (error != null) "signup_nickname_error" else "signup_nickname_hint"),
@@ -85,7 +85,7 @@ internal fun NicknameField(
             Text(
                 text = NicknameRule.counter(value),
                 color = if (NicknameRule.tooLong(value)) JitColor.Red else JitColor.TextSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.testTag("signup_nickname_count"),
             )

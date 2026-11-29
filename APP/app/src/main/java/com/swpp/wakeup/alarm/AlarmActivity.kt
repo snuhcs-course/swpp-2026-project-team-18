@@ -382,7 +382,7 @@ private fun AlarmRingingScreen(
                 Text(
                     text = "미루면 정시 도착 확률이 그만큼 떨어져요",
                     color = JitColor.TextSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )

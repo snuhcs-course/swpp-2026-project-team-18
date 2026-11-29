@@ -111,7 +111,7 @@ fun CalendarLinkScreen(
                         "켠 캘린더의 일정은 ‘캘린더에서 가져오기’에 나와요.\n" +
                         "고른 일정만 가져와요",
                     color = JitColor.TextSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
                 // 처음 캘린더를 고르는 곳이라 펼쳐 둔다. 구글 계정이 있는데 목록에 없는
                 // 경우가 가장 흔한 막힘이다(동기화·공유 설정).

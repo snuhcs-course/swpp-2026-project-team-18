@@ -136,7 +136,7 @@ fun FasterRouteCard(
         Text(
             text = "일정에 저장한 경로가 바뀌고 알람을 다시 계산해요",
             color = JitColor.TextSecondary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
         )
     }
 }

@@ -155,15 +155,15 @@ fun CalendarImportScreen(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Spacer(Modifier.height(4.dp))
                 state.tooManyNote?.let {
-                    Text(text = it, color = JitColor.Red, fontSize = 11.sp)
+                    Text(text = it, color = JitColor.Red, fontSize = 12.sp)
                 }
                 // 가져오기 실패는 버튼 바로 위에(목록을 읽지 못한 오류와 나눈다, fix/iter4-he-bugs 이식)
                 state.importError?.let {
-                    Text(text = it, color = JitColor.Red, fontSize = 11.sp, modifier = Modifier.testTag("import_error"))
+                    Text(text = it, color = JitColor.Red, fontSize = 12.sp, modifier = Modifier.testTag("import_error"))
                 }
                 // 장소를 찾는 동안 버튼이 꺼진 이유(fix/iter4-he-bugs 이식)
                 state.waitingNote?.let {
-                    Text(text = it, color = JitColor.TextSecondary, fontSize = 11.sp, modifier = Modifier.testTag("import_waiting"))
+                    Text(text = it, color = JitColor.TextSecondary, fontSize = 12.sp, modifier = Modifier.testTag("import_waiting"))
                 }
                 JitPrimaryButton(
                     label = if (state.selectedCount > 0) {
@@ -179,7 +179,7 @@ fun CalendarImportScreen(
                     text = "장소를 찾은 일정만 알람 시각을 계산해요. 나머지는 목록에 남고 " +
                         "나중에 장소를 넣을 수 있어요",
                     color = JitColor.TextSecondary,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                 )
             }
         }
@@ -212,7 +212,7 @@ private fun LinkPicker(
                 text = "가져올 캘린더를 켜면 그 캘린더의 일정이 아래에 나와요.\n" +
                     "여기서 켠 것은 설정에도 같이 켜져요",
                 color = JitColor.TextSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
         if (link.showList) {
@@ -248,13 +248,13 @@ private fun SummaryCard(state: CalendarImportState) {
             Text(
                 text = "알람 계산 가능 ${withPlace}건",
                 color = JitColor.TextSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
         Text(
             text = "이미 가져온 일정은 기본으로 꺼져 있어요. 다시 켜면 저장된 일정을 새 값으로 바꿔요",
             color = JitColor.TextSecondary,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
         )
     }
 }
@@ -298,7 +298,7 @@ private fun CandidateRow(
                 Text(
                     text = candidate.whenLabel,
                     color = JitColor.TextSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
                 if (candidate.alreadyImported) {
                     Spacer(Modifier.width(6.dp))
@@ -326,11 +326,11 @@ private fun CandidateRow(
                     text = candidate.placeNote,
                     color = if (candidate.willHavePlan) JitColor.Green
                     else JitColor.TextSecondary,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                 )
             }
             candidate.source.calendarName?.let {
-                Text(text = it, color = JitColor.TextSecondary, fontSize = 9.sp)
+                Text(text = it, color = JitColor.TextSecondary, fontSize = 12.sp)
             }
         }
     }
@@ -360,12 +360,12 @@ private fun PermissionCard(onRequest: () -> Unit) {
                 append("읽은 목록에서 고른 것만 가져와요. 전부 자동으로 올리지 않아요")
             },
             color = JitColor.TextSecondary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
         )
         Text(
             text = "권한 없이도 일정을 직접 입력해 쓸 수 있어요",
             color = JitColor.TextSecondary,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
         )
         Spacer(Modifier.height(2.dp))
         JitPrimaryButton(label = "권한 허용하기", onClick = onRequest)
@@ -385,7 +385,7 @@ private fun EmptyCard() {
             text = "앞으로 2주 안에 시간이 정해진 일정이 없어요. 종일 일정은 도착 시각이 " +
                 "없어서 빼요",
             color = JitColor.TextSecondary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
         )
     }
 }
@@ -402,7 +402,7 @@ private fun ErrorCard(message: String, onRetry: () -> Unit) {
             fontSize = 12,
             dotSize = 7.dp,
         )
-        Text(text = message, color = JitColor.TextSecondary, fontSize = 11.sp)
+        Text(text = message, color = JitColor.TextSecondary, fontSize = 12.sp)
         JitRetryButton(onClick = onRetry, modifier = Modifier.padding(top = 2.dp).testTag("calendar_import_retry"))
     }
 }

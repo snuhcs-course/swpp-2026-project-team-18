@@ -300,7 +300,7 @@ private fun DoneGroup(onDismiss: () -> Unit) {
             Text(
                 text = "내 정보 → 도움말에서 다시 볼 수 있어요",
                 color = JitColor.TextSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             )
         }

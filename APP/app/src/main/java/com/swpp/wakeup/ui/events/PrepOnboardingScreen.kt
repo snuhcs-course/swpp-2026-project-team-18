@@ -238,7 +238,7 @@ private fun WakeToDoorStrip() {
                     .clip(RoundedCornerShape(2.dp))
                     .background(JitColor.Accent),
             )
-            Text("준비 시간", color = JitColor.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("준비 시간", color = JitColor.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         StripNode(LineIcons.door, "집 나서기")
     }
@@ -259,7 +259,7 @@ private fun StripNode(icon: ImageVector, label: String) {
         ) {
             Icon(icon, contentDescription = null, tint = JitColor.TextPrimary, modifier = Modifier.size(18.dp))
         }
-        Text(label, color = JitColor.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = JitColor.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -321,7 +321,7 @@ private fun PrepValueCard(
                 Text(
                     text = PrepValueRules.caption(minutes),
                     color = JitColor.TextSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -448,7 +448,7 @@ private fun SplitField(enabled: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("항목으로 나눠 적기", color = JitColor.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text("항목으로 나눠 적기", color = JitColor.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Text(
                 "예: 샤워 · 옷 입기 · 아침 식사",
                 color = JitColor.TextSecondary,

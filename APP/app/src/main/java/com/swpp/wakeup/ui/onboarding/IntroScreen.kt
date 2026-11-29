@@ -291,7 +291,7 @@ private fun TimelineEnd(
             Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
         }
         Column {
-            Text(caption, color = JitColor.TextSecondary, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+            Text(caption, color = JitColor.TextSecondary, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
             Row(content = time)
         }
     }
@@ -315,7 +315,7 @@ private fun TimelineSegment(
             Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(title, color = JitColor.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = JitColor.TextSecondary, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+                Text(subtitle, color = JitColor.TextSecondary, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -358,7 +358,7 @@ private fun MiniAlarmCard() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(JitColor.Accent))
-                Text("다음 알람 · 오늘", color = JitColor.TextSecondary, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text("다음 알람 · 오늘", color = JitColor.TextSecondary, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 MiniTag("추천", JitColor.Accent, JitColor.Accent.copy(alpha = 0.18f))
             }
             MiniTag("정시 도착 확률 90%", JitColor.Green, JitColor.Green.copy(alpha = 0.15f))
@@ -375,7 +375,7 @@ private fun MiniAlarmCard() {
         Text(
             "302동 105호 · 9:00 자료구조 및 알고리즘",
             color = JitColor.TextSecondary,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             lineHeight = 14.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -420,8 +420,8 @@ private fun MiniPicker() {
             Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(JitColor.Track))
         }
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 2.dp)) {
-            Text("알람 시각", Modifier.weight(1f), color = JitColor.TextSecondary, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
-            Text("정시 도착 확률", color = JitColor.TextSecondary, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+            Text("알람 시각", Modifier.weight(1f), color = JitColor.TextSecondary, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+            Text("정시 도착 확률", color = JitColor.TextSecondary, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
         }
         PickerRow(time = "오전 7:40", percent = "90%", tone = JitColor.Green, recommended = true)
         PickerRow(time = "오전 7:50", percent = "81%", tone = JitColor.Amber, selected = true)
@@ -475,7 +475,7 @@ private fun MiniTag(label: String, content: Color, container: Color) {
             .background(container)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
-        Text(label, color = content, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(label, color = content, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -495,7 +495,7 @@ private fun LearningIllustration() {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 WEEK.forEach { (day, result) ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(day, color = JitColor.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(day, color = JitColor.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         DayDot(result, 20.dp)
                     }
                 }
@@ -511,7 +511,7 @@ private fun LearningIllustration() {
             PrepBar(label = "실제", minutes = 31, color = JitColor.Accent)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(imageVector = LineIcons.check, contentDescription = null, tint = JitColor.Accent, modifier = Modifier.size(14.dp))
-                Text("다음 알람부터 내 기록으로 맞춰요", color = JitColor.Accent, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text("다음 알람부터 내 기록으로 맞춰요", color = JitColor.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -529,7 +529,7 @@ private fun IllustrationCard(title: String, meta: String, content: @Composable (
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), color = JitColor.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(meta, color = JitColor.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(meta, color = JitColor.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
         content()
     }
@@ -556,7 +556,7 @@ private fun DayDot(result: DayResult, size: Dp) {
 private fun Legend(result: DayResult, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         DayDot(result, 7.dp)
-        Text(label, color = JitColor.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = JitColor.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -564,7 +564,7 @@ private fun Legend(result: DayResult, label: String) {
 @Composable
 private fun PrepBar(label: String, minutes: Int, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(label, Modifier.width(26.dp), color = JitColor.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(label, Modifier.width(26.dp), color = JitColor.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Box(
             Modifier
                 .weight(1f)

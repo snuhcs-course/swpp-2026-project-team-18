@@ -312,9 +312,9 @@ private fun SocialNoticeCard(notice: SocialNotice) {
         Text(
             text = notice.body,
             color = if (notice.amber) JitColor.TextPrimary else JitColor.TextSecondary,
-            fontSize = if (notice.amber) 11.sp else 10.sp,
+            fontSize = 12.sp,
         )
-        notice.footnote?.let { Text(text = it, color = JitColor.TextSecondary, fontSize = 9.sp) }
+        notice.footnote?.let { Text(text = it, color = JitColor.TextSecondary, fontSize = 12.sp) }
     }
 }
 
@@ -348,7 +348,7 @@ private fun DividerWithLabel(label: String, modifier: Modifier = Modifier) {
             text = label,
             modifier = Modifier.padding(horizontal = 10.dp),
             color = JitColor.TextSecondary,
-            fontSize = 11.sp
+            fontSize = 12.sp
         )
         HorizontalDivider(modifier = Modifier.weight(1f), color = JitColor.Track)
     }

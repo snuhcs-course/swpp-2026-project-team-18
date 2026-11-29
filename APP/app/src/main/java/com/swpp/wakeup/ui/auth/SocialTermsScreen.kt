@@ -108,7 +108,7 @@ fun SocialTermsScreen(
             text = "이미 가입한 ${provider.label} 계정이면 이 화면 없이 바로 들어감. 같은 이메일로 가입한 " +
                 "계정이 있으면 합치지 않고 알려 드려요",
             color = JitColor.TextSecondary,
-            fontSize = 9.sp,
+            fontSize = 12.sp,
         )
 
         error?.let { ErrorText(it) }
