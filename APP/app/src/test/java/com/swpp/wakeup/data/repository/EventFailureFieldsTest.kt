@@ -15,31 +15,31 @@ import org.junit.Test
 class EventFailureFieldsTest {
 
     private val nearbyBody =
-        """{"error":{"code":"invalid","message":"출발지와 도착지는 50m 이상 떨어져 있어야 한다.",""" +
-            """"details":{"destination":["출발지와 도착지는 50m 이상 떨어져 있어야 한다."]}}}"""
+        """{"error":{"code":"invalid","message":"출발지와 도착지는 50m 이상 떨어져 있어야 해요.",""" +
+            """"details":{"destination":["출발지와 도착지는 50m 이상 떨어져 있어야 해요."]}}}"""
 
     @Test
     fun `가까운 출발·도착 400 은 도착지 필드 오류를 살린다`() {
         val failure = failureFrom(400, nearbyBody)
 
-        assertEquals("출발지와 도착지는 50m 이상 떨어져 있어야 한다.", failure.message)
-        assertEquals("출발지와 도착지는 50m 이상 떨어져 있어야 한다.", failure.fields["destination"])
+        assertEquals("출발지와 도착지는 50m 이상 떨어져 있어야 해요.", failure.message)
+        assertEquals("출발지와 도착지는 50m 이상 떨어져 있어야 해요.", failure.fields["destination"])
     }
 
     @Test
     fun `출발지 좌표 오류는 문자열 값으로도 온다`() {
-        val body = """{"error":{"code":"invalid","message":"국내 좌표만 출발지로 쓸 수 있다.",""" +
-            """"details":{"origin_lat":"국내 좌표만 출발지로 쓸 수 있다."}}}"""
+        val body = """{"error":{"code":"invalid","message":"국내 좌표만 출발지로 쓸 수 있어요.",""" +
+            """"details":{"origin_lat":"국내 좌표만 출발지로 쓸 수 있어요."}}}"""
 
-        assertEquals("국내 좌표만 출발지로 쓸 수 있다.", failureFrom(400, body).fields["origin_lat"])
+        assertEquals("국내 좌표만 출발지로 쓸 수 있어요.", failureFrom(400, body).fields["origin_lat"])
     }
 
     @Test
     fun `details 가 비면 필드 오류도 없다`() {
-        val body = """{"error":{"code":"invalid_destination","message":"좌표 범위를 벗어났다.","details":{}}}"""
+        val body = """{"error":{"code":"invalid_destination","message":"좌표 범위를 벗어났어요.","details":{}}}"""
         val failure = failureFrom(400, body)
 
-        assertEquals("좌표 범위를 벗어났다.", failure.message)
+        assertEquals("좌표 범위를 벗어났어요.", failure.message)
         assertTrue(failure.fields.isEmpty())
     }
 
@@ -77,8 +77,8 @@ class EventFailureFieldsTest {
 
     @Test
     fun `서버 문구가 있으면 상태 코드 문구보다 앞선다`() {
-        val body = """{"error":{"code":"throttled","message":"요청이 많다.","details":{}}}"""
+        val body = """{"error":{"code":"throttled","message":"요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.","details":{}}}"""
 
-        assertEquals("요청이 많다.", failureFrom(429, body).message)
+        assertEquals("요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.", failureFrom(429, body).message)
     }
 }

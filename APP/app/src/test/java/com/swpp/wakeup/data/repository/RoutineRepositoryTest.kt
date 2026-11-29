@@ -241,7 +241,7 @@ class RoutineRepositoryTest {
             override suspend fun updateBlock(id: Long, body: RoutineBlockWriteRequest) =
                 httpError<RoutineBlockDto>(
                     400,
-                    errorJson("입력값이 올바르지 않다.", mapOf("name" to "같은 이름의 블록이 이미 있다.")),
+                    errorJson("입력한 값을 확인해 주세요.", mapOf("name" to "같은 이름의 블록이 이미 있어요.")),
                 )
         }
 
@@ -249,8 +249,8 @@ class RoutineRepositoryTest {
             .updateBlock(BlockDraft(id = 1, name = "샤워", minText = "5", maxText = "10"))
 
         result as RoutineResult.Failure
-        assertEquals("입력값이 올바르지 않다.", result.message)
-        assertEquals(mapOf("name" to "같은 이름의 블록이 이미 있다."), result.fieldErrors)
+        assertEquals("입력한 값을 확인해 주세요.", result.message)
+        assertEquals(mapOf("name" to "같은 이름의 블록이 이미 있어요."), result.fieldErrors)
     }
 
     @Test
@@ -331,10 +331,10 @@ class RoutineRepositoryTest {
     @Test
     fun `모르는 필드의 오류는 버리지 않고 이름 칸에 모은다`() {
         val mapped = RoutineRepository.toDraftErrors(
-            mapOf("non_field_errors" to "범위가 뒤집혔다.", "default_min_minutes" to "최소 오류")
+            mapOf("non_field_errors" to "최대 소요가 최소보다 작을 수 없어요.", "default_min_minutes" to "최소 오류")
         )
 
-        assertEquals("범위가 뒤집혔다.", mapped["name"])
+        assertEquals("최대 소요가 최소보다 작을 수 없어요.", mapped["name"])
         assertEquals("최소 오류", mapped["min"])
     }
 

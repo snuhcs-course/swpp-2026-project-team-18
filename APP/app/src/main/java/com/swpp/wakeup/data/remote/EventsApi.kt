@@ -152,7 +152,7 @@ interface EventsApi {
     // Partly AI-generated (Claude)
     /**
      * 내 종류 지우기. 204. 그 종류를 단 일정·반복 규칙은 종류 없음이 되고 알람은 프로필 기본 여유로
-     * 다시 맞춰진다(event-tags-api.md §4). 404 는 이미 없는 종류다.
+     * 다시 맞춰진다(event-tags-api.md §4). 404 는 이미 없는 종류다(서버 "없는 종류예요.").
      */
     @DELETE("api/events/tags/{key}")
     suspend fun deleteTag(@Path("key") key: String): Response<Unit>

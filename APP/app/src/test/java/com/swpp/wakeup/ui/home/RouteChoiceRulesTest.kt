@@ -16,7 +16,7 @@ import org.junit.Test
  */
 class RouteChoiceRulesTest {
 
-    private val message = "출발지와 도착지는 50m 이상 떨어져 있어야 한다."
+    private val message = "출발지와 도착지는 50m 이상 떨어져 있어야 해요."
 
     private fun failure(fields: Map<String, String>) =
         EventRepository.Result.Failure("서버 문구", fields)

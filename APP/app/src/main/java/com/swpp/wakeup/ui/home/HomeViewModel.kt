@@ -4264,7 +4264,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
         /**
          * 각 줄 바로 아래에 붙일 서버 오류(제목·시각·종류·경로·출발지·도착지). 예: 가까운 출발·도착(400)
-         * "출발지와 도착지는 50m 이상 떨어져 있어야 한다." 그 줄의 값을 고치면 지운다(A2).
+         * "출발지와 도착지는 50m 이상 떨어져 있어야 해요." 그 줄의 값을 고치면 지운다(A2).
          */
         val fieldErrors: Map<AddField, String> = emptyMap(),
 

@@ -348,7 +348,7 @@ class EventRepositoryTest {
     fun `일정 생성 실패는 서버 문구를 돌려준다`() = runTest {
         val api = object : FakeEventsApi() {
             override suspend fun create(body: EventCreateRequest) =
-                httpError<EventDto>(400, errorJson("출발지와 도착지가 같다."))
+                httpError<EventDto>(400, errorJson("출발지와 도착지는 50m 이상 떨어져 있어야 해요."))
         }
 
         val result = EventRepository(api, FakeProfileApi()).createEvent(
@@ -358,7 +358,7 @@ class EventRepositoryTest {
             tagKey = null,
         )
 
-        assertEquals(Result.Failure("출발지와 도착지가 같다.", status = 400, errorCode = "invalid"), result)
+        assertEquals(Result.Failure("출발지와 도착지는 50m 이상 떨어져 있어야 해요.", status = 400, errorCode = "invalid"), result)
     }
 
     // Partly AI-generated (Claude)
@@ -456,7 +456,7 @@ class EventRepositoryTest {
     fun `종류 이름이 틀리면 400 의 label 문구를 살린다`() = runTest {
         val api = object : FakeEventsApi() {
             override suspend fun createTag(body: TagCreateRequest) =
-                httpError<EventTagDto>(400, errorJson("입력이 올바르지 않다.", mapOf("label" to "이름을 입력해 주세요.")))
+                httpError<EventTagDto>(400, errorJson("입력한 값을 확인해 주세요.", mapOf("label" to "이름을 입력해 주세요.")))
         }
         val result = EventRepository(api, FakeProfileApi()).createTag("x") as Result.Failure
         assertEquals(400, result.status)
@@ -487,7 +487,7 @@ class EventRepositoryTest {
         val api = object : FakeEventsApi() {
             override suspend fun updateTag(key: String, body: TagUpdateRequest) = httpError<EventTagDto>(
                 409,
-                """{"error":{"code":"tag_duplicate","message":"같은 이름의 종류가 이미 있다.","details":{}}}""",
+                """{"error":{"code":"tag_duplicate","message":"같은 이름의 종류가 이미 있어요.","details":{}}}""",
             )
         }
         val result = EventRepository(api, FakeProfileApi()).renameTag("u0123456789", "시험") as Result.Failure
@@ -504,7 +504,7 @@ class EventRepositoryTest {
                 override suspend fun deleteTag(key: String): Response<Unit> {
                     sentKey = key
                     return if (code == 204) Response.success(204, Unit)
-                    else httpError(404, """{"error":{"code":"not_found","message":"없는 종류다.","details":{}}}""")
+                    else httpError(404, """{"error":{"code":"not_found","message":"없는 종류예요.","details":{}}}""")
                 }
             }
             val result = EventRepository(api, FakeProfileApi()).deleteTag("u0123456789")
@@ -813,12 +813,12 @@ class EventRepositoryTest {
     fun `다시 계산 실패는 서버 문구를 돌려준다`() = runTest {
         val api = object : FakeEventsApi() {
             override suspend fun recompute(id: Long) =
-                httpError<EventDto>(429, errorJson("경로 조회 한도를 넘었다."))
+                httpError<EventDto>(429, errorJson("요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요."))
         }
 
         val result = EventRepository(api, FakeProfileApi()).recomputePlan(1)
 
-        assertEquals(Result.Failure("경로 조회 한도를 넘었다."), result)
+        assertEquals(Result.Failure("요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요."), result)
     }
     // --- 반복 일정 범위 (iter4 A2, Partly AI-generated (Claude)) -------------
 
