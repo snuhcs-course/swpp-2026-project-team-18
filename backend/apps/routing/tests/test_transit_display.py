@@ -297,4 +297,5 @@ def test_candidates_api_keeps_transit_badges_when_car_is_faster(
     assert item["reason"] == "최단 시간"
     bus = next(segment for segment in item["segments"] if segment["kind"] == "bus")
     assert bus["alt_vehicles"] == [{"name": "643", "vehicle_type": "간선"}]
-    assert len(calls) == 4, "표시값 생성은 추가 외부 호출을 만들지 않는다"
+    # 대중교통 · 도보 · 자전거 · 자동차 기준 2개(BE-8). 표시값 생성은 그 밖의 호출을 만들지 않는다.
+    assert len(calls) == 5, "표시값 생성은 추가 외부 호출을 만들지 않는다"

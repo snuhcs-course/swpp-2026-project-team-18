@@ -106,6 +106,9 @@ def travel_kind(route_key: str, mode: str = "") -> str:
     key = (route_key or "").strip()
     if key in (WALK, BICYCLE, CAR):
         return key
+    # 자동차 기준별 경로("car:distance", BE-8)도 자동차다.
+    if key.startswith(f"{CAR}:"):
+        return CAR
     if key.startswith("transit:"):
         return TRANSIT
     label = (mode or "").strip()

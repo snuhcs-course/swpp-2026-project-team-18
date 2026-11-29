@@ -10,6 +10,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.common import request_log
+from apps.routing.clients import CAR_KEYS
 
 from .alarms import alarm_states
 
@@ -532,10 +533,11 @@ class EventWriteSerializer(serializers.ModelSerializer):
         key = (value or "").strip()
         if not key:
             return ""
-        if key in ("walk", "bicycle", "car") or key.startswith("transit:"):
+        # 자동차는 기준마다 key 가 있다("car" 추천 · "car:distance" 최단 거리, BE-8).
+        if key in ("walk", "bicycle") or key in CAR_KEYS or key.startswith("transit:"):
             return key[:120]
         raise serializers.ValidationError(
-            "경로 형식이 올바르지 않다. walk/bicycle/car 또는 transit:... 이어야 한다."
+            "경로 형식이 올바르지 않다. walk/bicycle/car(:distance) 또는 transit:... 이어야 한다."
         )
 
     def validate_title(self, value: str) -> str:

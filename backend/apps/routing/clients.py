@@ -1521,23 +1521,88 @@ def _meters(value) -> float | None:
     return float(value)
 
 
+# Partly AI-generated (Claude)
+# 자동차 후보(BE-8, US-9). 카카오 모빌리티 길찾기를 기준(`priority`)마다 한 번씩 부른다.
+# (key, priority, 카드에 붙일 이름). 앞의 것이 먼저이고, 겹치면 앞의 것이 남는다.
+#
+# 실측(2026-11-29, 4회. 서울대입구역 → 강남역 9.2km, → 서울대 정문 1.9km, `fixtures/kakao_car_priorities.json`):
+# - `alternatives=true` 는 두 구간 모두 경로를 1개만 줬다. 한 번 호출로 여러 경로를 받을 수 없다.
+# - `TIME` 은 `RECOMMEND` 와 같은 경로였다(거리 · 도로 같고 1초 차이). 호출만 늘어서 넣지 않는다.
+# - `DISTANCE` 는 다른 경로였다(8.2km · 26분, 과천대로 경유. 추천은 9.2km · 24분, 반포대로 경유).
+# - `avoid=toll`(무료도로)은 통행료가 있는 경로에서만 다를 수 있는데 실측하지 못해 넣지 않았다.
+#
+# **"car" 는 전과 같이 추천 경로다.** 저장된 선택(`route_key`, `preferred_key`, 계획 개정)이 그대로 맞는다.
+# 후보 조회 1번에 자동차 호출이 1번에서 2번이 된다(docs/iter5/route-fare-and-car.md 2절).
+CAR_VARIANTS = (
+    ("car", "RECOMMEND", ""),
+    ("car:distance", "DISTANCE", "최단 거리"),
+)
+CAR_KEYS = frozenset(key for key, _, _ in CAR_VARIANTS)
+# 같은 경로로 보는 차이. 도로 이름 순서가 같고 거리 · 시간이 이만큼 안이면 앞의 것만 남긴다
+# (실측에서 TIME 과 RECOMMEND 는 거리 · 도로가 같고 1초 차이였다).
+CAR_SAME_ROUTE_MAX_DISTANCE_DIFF_M = 50
+CAR_SAME_ROUTE_MAX_SECONDS_DIFF = 60
+
+
+def _car_candidates(
+    start_lat: float,
+    start_lng: float,
+    end_lat: float,
+    end_lng: float,
+    with_path: bool = False,
+) -> list[dict]:
+    """자동차 후보들. 추천 경로("car")가 먼저이고, 기준별 경로 중 이미 담은 것과 다른 것만 더한다.
+
+    추천 경로 조회가 실패하면 다른 기준도 부르지 않는다 — 카카오가 실패하는 날 쿼터만 쓴다.
+    (Partly AI-generated (Claude))
+    """
+    out: list[dict] = []
+    for key, _, _ in CAR_VARIANTS:
+        item = _car_candidate(start_lat, start_lng, end_lat, end_lng, with_path=with_path, key=key)
+        if item is None:
+            if not out:
+                return []
+            continue
+        if not any(_same_car_route(item, kept) for kept in out):
+            out.append(item)
+    return out[: CANDIDATE_LIMITS["car"]]
+
+
+def _same_car_route(a: dict, b: dict) -> bool:
+    """기준만 다르고 같은 길인가. 도로 이름 순서 · 거리 · 시간으로 본다."""
+    seconds = [sum(s.get("seconds") or 0 for s in c.get("segments") or []) for c in (a, b)]
+    return (
+        a.get("road_names") == b.get("road_names")
+        and abs((a.get("distance_m") or 0) - (b.get("distance_m") or 0))
+        <= CAR_SAME_ROUTE_MAX_DISTANCE_DIFF_M
+        and abs(seconds[0] - seconds[1]) <= CAR_SAME_ROUTE_MAX_SECONDS_DIFF
+    )
+
+
 def _car_candidate(
     start_lat: float,
     start_lng: float,
     end_lat: float,
     end_lng: float,
     with_path: bool = False,
+    key: str = "car",
 ) -> dict | None:
-    """자동차. 모빌리티 API 는 호스트·파라미터 이름이 다르다(origin/destination).
+    """자동차 경로 하나. 모빌리티 API 는 호스트·파라미터 이름이 다르다(origin/destination).
+
+    `key` 는 [CAR_VARIANTS] 의 key 다. 그 기준(`priority`)으로 한 번 부른다.
 
     요금은 택시 예상액을 쓴다. 자기 차가 있는 사용자는 통행료만 보면 되지만
     이 앱의 맥락(늦었을 때의 대안)에서는 택시비가 판단 근거다.
     """
+    variant = next((v for v in CAR_VARIANTS if v[0] == key), None)
+    if variant is None:
+        return None
+    _, priority, label = variant
     qs = urllib.parse.urlencode(
         {
             "origin": f"{start_lng},{start_lat}",
             "destination": f"{end_lng},{end_lat}",
-            "priority": "RECOMMEND",
+            "priority": priority,
         }
     )
     data, degraded = _get(f"{CAR_URL}?{qs}")
@@ -1555,14 +1620,16 @@ def _car_candidate(
     minutes = max(1, round(seconds / 60))
     taxi = (summary.get("fare") or {}).get("taxi")
     item = {
-        "key": "car",
+        "key": key,
         "kind": "car",
+        # 이름은 기준과 상관없이 "자동차" 다. 이동 보정이 수단 이름으로 묶인다(`routing.models`).
         "mode": "자동차",
         "minutes": minutes,
         "distance_m": summary.get("distance"),
         "transfers": 0,
         "fare": taxi,
-        "detail": "택시 예상액" if taxi else "",
+        # 카드마다 어떤 길인지 한 줄에 보인다("최단 거리 · 택시 예상액"). 추천 경로는 전과 같다.
+        "detail": " · ".join(part for part in (label, "택시 예상액" if taxi else "") if part),
         "summary": _summary_bits(minutes, summary.get("distance"), 0, taxi),
         "source": "kakao_car",
         "reason": "",
@@ -1586,9 +1653,9 @@ def route_candidates(
 ) -> tuple[list[dict], bool]:
     """사용자가 고를 만한 경로 후보 목록.
 
-    **쿼터** — 한 번에 최대 4번 외부 호출한다(대중교통·도보·자전거·자동차).
+    **쿼터** — 한 번에 최대 5번 외부 호출한다(대중교통·도보·자전거·자동차 기준 2개, [CAR_VARIANTS]).
     사용자가 일정을 추가하면서 명시적으로 요청할 때만 부른다. 알람 재계산에서는
-    [resolve_route] 로 선택된 수단 하나만 조회한다.
+    [resolve_route] 로 선택된 경로 하나만 조회한다(자동차도 고른 기준 하나만 1번).
 
     도보는 오래 걸려도 목록에 둔다(11-04). 40분 넘으면 뺐더니 앱 도보 탭이 비어 눌리지
     않았다. 도보는 탭이 따로 있어 다른 수단의 자리를 차지하지 않는다. 카카오 도보 조회가
@@ -1626,9 +1693,7 @@ def route_candidates(
     if bicycle:
         candidates.append(bicycle)
 
-    car = _car_candidate(start_lat, start_lng, end_lat, end_lng, with_path=True)
-    if car:
-        candidates.append(car)
+    candidates.extend(_car_candidates(start_lat, start_lng, end_lat, end_lng, with_path=True))
 
     if not candidates:
         return [], True
@@ -1795,8 +1860,11 @@ def resolve_route(
         )
         return (item, False) if item else (None, True)
 
-    if route_key == "car":
-        item = _car_candidate(start_lat, start_lng, end_lat, end_lng, with_path=True)
+    if route_key in CAR_KEYS:
+        # 고른 기준 하나만 부른다("car" 는 추천 경로, 전과 같다).
+        item = _car_candidate(
+            start_lat, start_lng, end_lat, end_lng, with_path=True, key=route_key
+        )
         return (item, False) if item else (None, True)
 
     if route_key.startswith("transit:"):

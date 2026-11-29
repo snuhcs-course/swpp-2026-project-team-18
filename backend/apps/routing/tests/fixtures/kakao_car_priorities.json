@@ -1,0 +1,313 @@
+{
+ "_note": "Kakao Mobility /v1/directions, 2026-11-29, 서울대입구역 -> 강남역. Trimmed by hand: no trans_id, guides, traffic or bound; each road keeps its first and last vertex. alternatives=true returned this same single RECOMMEND route.",
+ "request": {
+  "origin": "126.952739,37.481247",
+  "destination": "127.027619,37.497952"
+ },
+ "RECOMMEND": {
+  "routes": [
+   {
+    "result_code": 0,
+    "result_msg": "길찾기 성공",
+    "summary": {
+     "priority": "RECOMMEND",
+     "fare": {
+      "taxi": 11800,
+      "toll": 0
+     },
+     "distance": 9190,
+     "duration": 1410
+    },
+    "sections": [
+     {
+      "distance": 9190,
+      "duration": 1410,
+      "roads": [
+       {
+        "name": "관악로",
+        "distance": 102,
+        "duration": 23,
+        "vertexes": [
+         126.952731,
+         37.481244,
+         126.953251,
+         37.482051
+        ]
+       },
+       {
+        "name": "봉천로",
+        "distance": 777,
+        "duration": 193,
+        "vertexes": [
+         126.953251,
+         37.482051,
+         126.959527,
+         37.477916
+        ]
+       },
+       {
+        "name": "낙성대로",
+        "distance": 35,
+        "duration": 38,
+        "vertexes": [
+         126.959527,
+         37.477916,
+         126.959704,
+         37.478197
+        ]
+       },
+       {
+        "name": "남부순환로",
+        "distance": 1757,
+        "duration": 190,
+        "vertexes": [
+         126.959704,
+         37.478197,
+         126.978527,
+         37.476658
+        ]
+       },
+       {
+        "name": "남부순환로",
+        "distance": 3334,
+        "duration": 423,
+        "vertexes": [
+         126.978527,
+         37.476658,
+         127.01324,
+         37.48072
+        ]
+       },
+       {
+        "name": "반포대로",
+        "distance": 1275,
+        "duration": 210,
+        "vertexes": [
+         127.01324,
+         37.48072,
+         127.007921,
+         37.491344
+        ]
+       },
+       {
+        "name": "서초대로",
+        "distance": 1910,
+        "duration": 333,
+        "vertexes": [
+         127.007921,
+         37.491344,
+         127.027636,
+         37.497905
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "TIME": {
+  "routes": [
+   {
+    "result_code": 0,
+    "result_msg": "길찾기 성공",
+    "summary": {
+     "priority": "TIME",
+     "fare": {
+      "taxi": 11800,
+      "toll": 0
+     },
+     "distance": 9190,
+     "duration": 1409
+    },
+    "sections": [
+     {
+      "distance": 9190,
+      "duration": 1409,
+      "roads": [
+       {
+        "name": "관악로",
+        "distance": 102,
+        "duration": 23,
+        "vertexes": [
+         126.952731,
+         37.481244,
+         126.953251,
+         37.482051
+        ]
+       },
+       {
+        "name": "봉천로",
+        "distance": 777,
+        "duration": 193,
+        "vertexes": [
+         126.953251,
+         37.482051,
+         126.959527,
+         37.477916
+        ]
+       },
+       {
+        "name": "낙성대로",
+        "distance": 35,
+        "duration": 38,
+        "vertexes": [
+         126.959527,
+         37.477916,
+         126.959704,
+         37.478197
+        ]
+       },
+       {
+        "name": "남부순환로",
+        "distance": 1757,
+        "duration": 190,
+        "vertexes": [
+         126.959704,
+         37.478197,
+         126.978527,
+         37.476658
+        ]
+       },
+       {
+        "name": "남부순환로",
+        "distance": 3334,
+        "duration": 422,
+        "vertexes": [
+         126.978527,
+         37.476658,
+         127.01324,
+         37.48072
+        ]
+       },
+       {
+        "name": "반포대로",
+        "distance": 1275,
+        "duration": 210,
+        "vertexes": [
+         127.01324,
+         37.48072,
+         127.007921,
+         37.491344
+        ]
+       },
+       {
+        "name": "서초대로",
+        "distance": 1910,
+        "duration": 333,
+        "vertexes": [
+         127.007921,
+         37.491344,
+         127.027636,
+         37.497905
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "DISTANCE": {
+  "routes": [
+   {
+    "result_code": 0,
+    "result_msg": "길찾기 성공",
+    "summary": {
+     "priority": "DISTANCE",
+     "fare": {
+      "taxi": 12000,
+      "toll": 0
+     },
+     "distance": 8172,
+     "duration": 1577
+    },
+    "sections": [
+     {
+      "distance": 8172,
+      "duration": 1569,
+      "roads": [
+       {
+        "name": "관악로",
+        "distance": 102,
+        "duration": 23,
+        "vertexes": [
+         126.952731,
+         37.481244,
+         126.953251,
+         37.482051
+        ]
+       },
+       {
+        "name": "봉천로",
+        "distance": 777,
+        "duration": 193,
+        "vertexes": [
+         126.953251,
+         37.482051,
+         126.959527,
+         37.477916
+        ]
+       },
+       {
+        "name": "낙성대로",
+        "distance": 35,
+        "duration": 38,
+        "vertexes": [
+         126.959527,
+         37.477916,
+         126.959704,
+         37.478197
+        ]
+       },
+       {
+        "name": "남부순환로",
+        "distance": 1757,
+        "duration": 213,
+        "vertexes": [
+         126.959704,
+         37.478197,
+         126.978527,
+         37.476658
+        ]
+       },
+       {
+        "name": "남부순환로",
+        "distance": 268,
+        "duration": 134,
+        "vertexes": [
+         126.978527,
+         37.476658,
+         126.981537,
+         37.47645
+        ]
+       },
+       {
+        "name": "과천대로",
+        "distance": 955,
+        "duration": 231,
+        "vertexes": [
+         126.981537,
+         37.47645,
+         126.982259,
+         37.484953
+        ]
+       },
+       {
+        "name": "서초대로",
+        "distance": 4278,
+        "duration": 737,
+        "vertexes": [
+         126.982259,
+         37.484953,
+         127.027636,
+         37.497905
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

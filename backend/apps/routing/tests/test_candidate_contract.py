@@ -73,7 +73,8 @@ def test_candidates_are_grouped_without_losing_other_modes(api, upstream):
     assert body["degraded"] is False
     for mode in ("car", "transit", "walk", "bicycle"):
         assert body[mode] == [item for item in body["results"] if item["kind"] == mode]
-    assert len(upstream[1]) == 4
+    # 자동차는 기준마다 한 번(추천 · 최단 거리, BE-8). 같은 응답이라 한 장만 남는다.
+    assert len(upstream[1]) == 5
 
 
 def test_long_walk_stays_so_the_walk_tab_is_not_empty(api, upstream):
@@ -122,7 +123,7 @@ def test_guides_use_labels_and_actual_route_details_without_extra_calls(api, ups
     transit = next(item for item in items if item["kind"] == "transit")
     assert "5510" in transit["guide"]
     assert "신림로" not in transit["guide"]
-    assert len(upstream[1]) == 4
+    assert len(upstream[1]) == 5
 
 
 def test_short_walk_has_a_guide_and_fastest_key_with_generic_destination(api, upstream):
@@ -153,4 +154,5 @@ def test_empty_and_degraded_candidates_have_a_valid_fastest_key(api, upstream, k
     assert body["transit"] == body["walk"] == body["bicycle"] == []
     assert body["car"] == body["results"]
     assert body["degraded"] is True
-    assert len(upstream[1]) == 4
+    # 추천 경로가 실패하면 다른 자동차 기준은 부르지 않는다.
+    assert len(upstream[1]) == (5 if keep_car else 4)

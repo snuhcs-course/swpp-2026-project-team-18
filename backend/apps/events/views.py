@@ -406,7 +406,9 @@ class EventRerouteView(_UserScopedMixin, APIView):
 def _is_route_key(key: str) -> bool:
     if not key or len(key) > 120:
         return False
-    return key in ("walk", "bicycle", "car") or (key.startswith("transit:") and len(key) > len("transit:"))
+    return key in ("walk", "bicycle") or key in clients.CAR_KEYS or (
+        key.startswith("transit:") and len(key) > len("transit:")
+    )
 
 
 class EventRiskOptionsView(_UserScopedMixin, APIView):
@@ -1054,7 +1056,7 @@ class RouteCandidateView(APIView):
     세 가지로 대체한다:
 
     1. 인증 필수 — 익명 호출이 불가능하다.
-    2. `route` 스로틀 — 한 번에 외부 API 를 최대 4번 부르므로 호출량을 묶는다.
+    2. `route` 스로틀 — 한 번에 외부 API 를 최대 5번 부르므로 호출량을 묶는다.
     3. **국내 좌표만 허용** — 카카오 경로 API 자체가 국내만 다루므로 정상
        사용을 제한하지 않으면서, 전 세계 경로 프록시로 쓰이는 길을 막는다.
 
@@ -1062,9 +1064,9 @@ class RouteCandidateView(APIView):
     조합이다. `clients.route_candidates()` 가 대중교통 대표를 최대 7개로 추린다.
     응답은 수단별 목록과 구버전 앱용 `results`를 함께 제공한다.
 
-    **호출 비용** — 한 번에 외부 API 를 최대 4번 부른다. 사용자가 일정 추가
-    화면에서 명시적으로 요청할 때만 부르고, 알람 재계산에서는 선택된 수단
-    하나만 조회한다.
+    **호출 비용** — 한 번에 외부 API 를 최대 5번 부른다(자동차는 추천 · 최단 거리
+    두 기준, BE-8). 사용자가 일정 추가 화면에서 명시적으로 요청할 때만 부르고, 알람
+    재계산에서는 선택된 경로 하나만 조회한다.
 
     고른 출발지는 화면에서 끝나지 않고 `Event.origin_*` 에 저장된다. 저장하지
     않으면 알람 재계산이 집 좌표로 `route_key` 를 다시 풀어 **다른 경로의
