@@ -189,10 +189,13 @@ def test_partial_variance_still_shows_option_probabilities(context):
     assert plan.on_time_probability == normal["probability"]
     assert plan.on_time_probability_precise == normal["probability_precise"]
     assert probs[0] >= probs[1] >= probs[2]
-    # 휠로 같은 시각을 고르면 앱이 분포로 읽는 값과 거의 같아야 한다(구간 균등 가정만큼 차이).
+    # 휠로 같은 시각을 고르면 휠 표(BE-H3c, 앱 0.22.0 이 읽는 값)와 **같다**. 구간 균등 가정(구버전 앱의
+    # 분포 읽기)은 분포가 좁은 곳에서 크게 벗어난다 — P14 로 칸이 꼬리 쪽으로 벌어지면 6점까지 났다.
+    whole = data["probability_table"]["whole"]
     for option in options:
         available = (event.start_at - datetime.fromisoformat(option["alarm_at"])).total_seconds() / 60
-        assert abs(option["probability"] - wheel_estimate(data["distribution"], available)) <= 5
+        assert option["probability"] == whole[min(int(available), len(whole) - 1)]
+        assert abs(option["probability"] - wheel_estimate(data["distribution"], available)) <= 10
 
 
 def test_full_variance_option_probability_is_the_plan_math(context):

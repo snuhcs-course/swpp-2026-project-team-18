@@ -8,6 +8,69 @@ from .models import AlarmPlan
 
 OPTIONS = (("safe", "안전", .97), ("normal", "보통", .90), ("gamble", "도박", .65))
 
+# Partly AI-generated (Claude) — P14(iter5 UAT, "세 칸의 확률이 거의 같다. 확률이 달라질 만큼 시각을
+# 벌려 달라"). 세 칸의 알람은 서로 이만큼(분) 떨어져야 한다. 앱이 이보다 가까운 칸을 하나로 묶는다
+# (`AlarmTimeChoice.QUICK_PICK_MIN_GAP`).
+PRESET_MIN_GAP_MINUTES = 5
+# 칸을 벌릴 때 옮겨 가는 τ. 저장할 수 있는 범위(`Event.tau_override` 0.5 ~ 0.999) 안이다. 기준 τ
+# (.97 · .90 · .65)가 이미 5분 넘게 떨어져 있으면 그대로다 — 표준 칸이 늘 먼저다.
+TAU_LADDER = (
+    .5, .55, .6, .65, .7, .75, .8, .85, .9, .92, .94, .96, .97, .98, .99, .995, .999,
+)
+TAU_MIN, TAU_MAX = TAU_LADDER[0], TAU_LADDER[-1]
+
+
+def spread_taus(minutes_of, anchor_key: str | None, current_tau: float | None = None) -> dict:
+    """세 칸의 τ. 알람이 서로 [PRESET_MIN_GAP_MINUTES] 분 넘게 떨어지게 벌린다.
+
+    `minutes_of(τ)` 는 그 τ 의 "일정 시작 몇 분 전에 울리나"(`compute_alarm_math` 의 `total_minutes`)다.
+
+    - **기준 칸**(`anchor_key`, 추천 칸 · 없으면 보통)은 τ 를 바꾸지 않는다. 추천 알람 그대로다.
+    - 기준 칸에서 바깥쪽으로 한 칸씩 본다(안전은 더 이르게, 도박은 더 늦게). 안쪽 이웃과 5분이 안
+      떨어지면 τ 를 [TAU_LADDER] 를 따라 바깥으로 옮겨 처음 5분이 되는 τ 를 쓴다. 옮겨도 바깥 칸의
+      기준 τ 를 넘지 않는다(순서가 뒤집히지 않는다). 맨 바깥 칸은 0.5 · 0.999 까지 간다.
+    - 지금 일정의 τ(`current_tau`, 전에 벌린 칸을 고른 사용자)가 그 범위 안이고 5분을 만족하면 사다리보다
+      먼저 쓴다 — 분포가 조금 바뀌어도 고른 칸이 그대로 "고른 칸" 이다.
+    - 어디까지 옮겨도 5분이 안 되면(분포가 좁다) 기준 τ 그대로 둔다. 앱이 묶고 그렇다고 알린다.
+
+    확률은 이 τ 로 낸 실제 알람 시각에서 같은 식(`on_time`)으로 낸다 — 시각만 벌리고 숫자를 꾸미지
+    않는다. 돌려주는 값은 {key: τ}.
+    """
+    standard = {key: tau for key, _, tau in OPTIONS}
+    order = sorted(standard, key=standard.__getitem__)  # τ 오름차순: 도박 · 보통 · 안전
+    anchor = anchor_key if anchor_key in standard else "normal"
+    taus = {anchor: standard[anchor]}
+    at = order.index(anchor)
+    for side in (1, -1):  # 1: 위(더 이른 알람), -1: 아래(더 늦은 알람)
+        inner = anchor
+        index = at + side
+        while 0 <= index < len(order):
+            key = order[index]
+            outer = order[index + side] if 0 <= index + side < len(order) else None
+            bound = standard[outer] if outer else (TAU_MAX if side > 0 else TAU_MIN)
+
+            def inside(tau: float) -> bool:
+                # 기준 τ 부터 바깥쪽으로, 바깥 칸의 기준 τ 앞까지(맨 바깥이면 저장 한계까지).
+                if side > 0:
+                    return standard[key] <= tau and (tau < bound if outer else tau <= bound)
+                return standard[key] >= tau and (tau > bound if outer else tau >= bound)
+
+            ladder = [t for t in TAU_LADDER if inside(t) and t != standard[key]]
+            ladder.sort(key=lambda t: t * side)
+            tries = [standard[key]]
+            if current_tau is not None and inside(current_tau):
+                tries.append(current_tau)
+            tries += ladder
+            far = next(
+                (t for t in tries
+                 if abs(minutes_of(t) - minutes_of(taus[inner])) >= PRESET_MIN_GAP_MINUTES),
+                None,
+            )
+            taus[key] = far if far is not None else standard[key]
+            inner = key
+            index += side
+    return taus
+
 
 def build_risk_options(event) -> dict:
     tau = event.effective_tau
@@ -25,10 +88,11 @@ def build_risk_options(event) -> dict:
         if event.tag_id is not None and event.tag.default_tau is not None
         else profile.default_tau
     )
+    recommended_key = next((key for key, _, value in OPTIONS if value == default_tau), None)
     result = {
         "options": [],
         "selected_key": next((key for key, _, value in OPTIONS if value == tau), None),
-        "recommended_key": next((key for key, _, value in OPTIONS if value == default_tau), None),
+        "recommended_key": recommended_key,
         "default_tau": default_tau,
         "auto_adjusted": auto_adjusted,
         "auto_reason": (
@@ -69,7 +133,16 @@ def build_risk_options(event) -> dict:
         result["unavailable_reason"] = "걸리는 시간이 얼마나 달라지는지 아직 몰라 고를 수 있는 알람 시각을 계산할 수 없어요."
         return result
 
-    for key, label, option_tau in OPTIONS:
+    # P14. 세 칸이 5분 넘게 떨어지도록 τ 를 벌린다(`spread_taus`). τ 를 고를 때는 이미 합성한 분포
+    # `total` 의 분위수로 잰다 — `compute_alarm_math` 의 `total_minutes` 와 같은 식(반올림한 τ 분위수 +
+    # 버퍼)이고, 합성(몬테카를로일 수 있다)을 τ 마다 다시 하지 않는다.
+    taus = spread_taus(
+        lambda t: int(round(total.quantile(t))) + buffer.minutes, recommended_key, tau,
+    )
+    # 벌린 칸을 골라 저장한 사용자도 그 칸이 "고른 칸" 이다. 기준 τ 로만 비교하면 놓친다.
+    result["selected_key"] = next((key for key, _, _ in OPTIONS if taus[key] == tau), None)
+    for key, label, _ in OPTIONS:
+        option_tau = taus[key]
         calculation = estimators.compute_alarm_math(
             prep, travel, buffer.minutes, option_tau,
         )
