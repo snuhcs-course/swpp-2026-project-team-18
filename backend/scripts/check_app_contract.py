@@ -19,6 +19,9 @@
 2. 실제 서버 응답에 그 이름이 **모두** 있는지 본다.
 3. 반대로 서버가 주는데 앱이 안 읽는 필드도 알려준다(경고).
 4. 앱이 **보내는** 필드 이름이 서버에 실제로 먹히는지 확인한다.
+5. 0.21.0 · 0.22.0 API(iter4 · 11-19 요청, P28 · N34)도 같은 방식으로 본다. 카카오 없이 도는 것은
+   여기서, 계산된 알람(카카오)이 있어야 하는 것은 `apps/common/tests/test_app_contract.py` 가 카카오를
+   가짜로 바꿔 pytest 에서 본다. 두 곳이 같은 DTO 파서(`_kotlin_dto.py`)를 쓴다.
 
 ## 쓰는 법
 
@@ -49,9 +52,6 @@ from datetime import datetime, timedelta, timezone  # noqa: E402
 import requests  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
-
-REPO = _Path(__file__).resolve().parents[2]
-APP_SRC = REPO / "APP" / "app" / "src" / "main" / "java" / "com" / "swpp" / "wakeup"
 
 HOME = {"lat": 37.484267, "lng": 126.929745, "label": "신림역"}
 DEST = {"name": "서울대학교 관악캠퍼스", "lat": 37.459786, "lng": 126.951124}
@@ -87,70 +87,9 @@ def warn(label: str, detail: str = ""):
 
 
 # ---------------------------------------------------------------------------
-# Kotlin DTO 파서
+# Kotlin DTO 파서 — pytest 계약 검사(apps/common/tests/test_app_contract.py)와 같이 쓴다
 # ---------------------------------------------------------------------------
-
-# `@SerializedName("wire") val kotlinName: Type` 과 `val kotlinName: Type` 를
-# 모두 잡는다. 주석 줄과 기본값 안의 괄호는 아래 깊이 추적으로 걸러낸다.
-_SERIALIZED = re.compile(r'@SerializedName\(\s*"([^"]+)"\s*\)')
-_PROPERTY = re.compile(r"\bva[lr]\s+([A-Za-z_][A-Za-z0-9_]*)\s*:")
-
-
-def _strip_comments(text: str) -> str:
-    """블록·행 주석을 지운다. 주석 안의 예시 JSON 이 필드로 잡히면 안 된다."""
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    return re.sub(r"//[^\n]*", "", text)
-
-
-def dto_wire_names(path: _Path, class_name: str) -> list[str]:
-    """`data class <class_name>(...)` 의 와이어 이름을 선언 순서대로 돌려준다."""
-    source = _strip_comments(path.read_text(encoding="utf-8"))
-
-    anchor = re.search(rf"\bdata class\s+{re.escape(class_name)}\s*\(", source)
-    if anchor is None:
-        raise SystemExit(f"{path.name} 에서 data class {class_name} 를 찾지 못했다.")
-
-    # 여는 괄호부터 짝이 맞는 닫는 괄호까지. 기본값의 `emptyList()` 때문에
-    # 단순 검색으로는 끊을 수 없다.
-    start = anchor.end() - 1
-    depth = 0
-    end = start
-    for i in range(start, len(source)):
-        if source[i] == "(":
-            depth += 1
-        elif source[i] == ")":
-            depth -= 1
-            if depth == 0:
-                end = i
-                break
-    body = source[start + 1 : end]
-
-    names: list[str] = []
-    # 파라미터를 최상위 콤마로 나눈다. 기본값 안의 콤마를 피하려고 깊이를 센다.
-    depth = 0
-    buf: list[str] = []
-    chunks: list[str] = []
-    for ch in body:
-        if ch in "(<[":
-            depth += 1
-        elif ch in ")>]":
-            depth -= 1
-        if ch == "," and depth == 0:
-            chunks.append("".join(buf))
-            buf = []
-        else:
-            buf.append(ch)
-    if "".join(buf).strip():
-        chunks.append("".join(buf))
-
-    for chunk in chunks:
-        annotated = _SERIALIZED.search(chunk)
-        prop = _PROPERTY.search(chunk)
-        if annotated:
-            names.append(annotated.group(1))
-        elif prop:
-            names.append(prop.group(1))
-    return names
+from _kotlin_dto import APP_SRC, dto_wire_names, literals  # noqa: E402
 
 
 def compare(label: str, expected: list[str], payload: dict, *, ignore: set[str] = frozenset()):
@@ -216,6 +155,392 @@ def register(api: Api) -> str:
         raise SystemExit(f"계정 생성 실패 {st}: {body}")
     api.token = body["access"]
     return email
+
+
+# ---------------------------------------------------------------------------
+# 0.21.0 · 0.22.0 API (P28 · N34) — Partly AI-generated (Claude)
+# ---------------------------------------------------------------------------
+REMOTE = APP_SRC / "data" / "remote"
+REPOSITORY = APP_SRC / "data" / "repository"
+# 해요체가 아닌 끝맺음. 앱은 `message` 를 그대로 보여 준다(N56).
+_NOT_POLITE = re.compile(r"(습니다|입니다|합니다|십시오|하세요)")
+
+
+def raw(base: str, path: str, method: str = "GET", body=None, token: str | None = None):
+    """헤더까지 봐야 하는 요청(`Retry-After`). `(status, json, headers)`."""
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    res = requests.request(
+        method, f"{base.rstrip('/')}{path}", headers=headers,
+        data=json.dumps(body) if body is not None else None, timeout=120,
+    )
+    try:
+        payload = res.json()
+    except ValueError:
+        payload = {"_raw": res.text[:300]}
+    return res.status_code, payload, res.headers
+
+
+def error_of(body) -> dict:
+    return (body or {}).get("error") or {}
+
+
+def polite(message) -> bool:
+    return bool(message) and not _NOT_POLITE.search(message)
+
+
+def check_iter4_apis(api: Api, base: str, event_id: int, plan_ok: bool) -> None:
+    """앱 0.21.0 · 0.22.0 이 읽고 보내는 이름을 서버 응답과 맞춘다. 카카오를 부르지 않는다."""
+    events_api = REMOTE / "EventsApi.kt"
+    check_profile_guide(api, events_api)
+    check_saved_place_labels(api)
+    check_recurrence_scope(api, events_api)
+    check_alarm_control(api, events_api, event_id, plan_ok)
+    check_risk_options(api, event_id, plan_ok)
+    check_learning_reset(api)
+    check_inquiry(api)
+    check_route_history(api, events_api)
+    check_login_lock(base)
+
+
+def check_profile_guide(api: Api, events_api) -> None:
+    print("\n[8] 프로필 — ProfileDto · 첫 실행 안내 본 시각 (BE-H4)")
+    profile_fields = dto_wire_names(events_api, "ProfileDto")
+    profile_write = dto_wire_names(events_api, "ProfileUpdateRequest")
+    check(
+        "ProfileDto 가 intro_seen_at · coachmark_seen_at 을 읽는다",
+        {"intro_seen_at", "coachmark_seen_at"} <= set(profile_fields),
+        f"{profile_fields}",
+    )
+    st, prof = api("/api/profile")
+    if check("프로필 200", st == 200, f"status={st}"):
+        # 집을 바꿀 때만 다시 계산한 계획 수를 준다. GET 에는 없는 것이 정상이다.
+        compare("프로필", profile_fields, prof, ignore={"recomputed_plans"})
+    seen = datetime.now(KST).replace(microsecond=0).isoformat()
+    body = {"intro_seen_at": seen, "coachmark_seen_at": seen}
+    check(
+        "앱 프로필 쓰기 DTO 이름과 본문이 일치",
+        set(body) <= set(profile_write),
+        f"앱={sorted(profile_write)} 요청={sorted(body)}",
+    )
+    st, prof = api("/api/profile", "PATCH", body)
+    prof = prof or {}
+    check("본 시각 PATCH 200", st == 200, f"status={st} body={str(prof)[:160]}")
+    check(
+        "본 시각이 저장돼 돌아온다",
+        bool(prof.get("intro_seen_at")) and bool(prof.get("coachmark_seen_at")),
+        f"intro={prof.get('intro_seen_at')!r} coachmark={prof.get('coachmark_seen_at')!r}",
+    )
+    check(
+        "보내지 않은 칸은 그대로다 (BE-H4 리뷰)",
+        prof.get("home_label") == HOME["label"],
+        f"home_label={prof.get('home_label')!r}",
+    )
+
+
+def check_saved_place_labels(api: Api) -> None:
+    print("\n[9] 저장한 집 — SavedPlacesListDto · renamed (BE-H9)")
+    saved_api = REMOTE / "SavedPlacesApi.kt"
+    place_fields = dto_wire_names(saved_api, "SavedPlaceDto")
+    list_fields = dto_wire_names(saved_api, "SavedPlacesListDto")
+    renamed_fields = dto_wire_names(saved_api, "SavedPlaceRenamedDto")
+    input_fields = dto_wire_names(saved_api, "SavedPlaceInput")
+    duplicate_code = literals(
+        REPOSITORY / "SavedPlacesRepository.kt", r'CODE_LABEL_DUPLICATE\s*=\s*"([^"]+)"'
+    )
+    check("SavedPlacesListDto 가 renamed 를 읽는다", "renamed" in list_fields, f"{list_fields}")
+    first = {
+        "label": "본가", "lat": 37.5000, "lng": 126.9300, "name": "본가 아파트",
+        "client_uuid": f"ctr-home-{uuid.uuid4().hex[:8]}",
+    }
+    check(
+        "앱 저장한 집 쓰기 DTO 이름과 본문이 일치",
+        set(first) <= set(input_fields),
+        f"앱={sorted(input_fields)} 요청={sorted(first)}",
+    )
+    st, place = api("/api/saved-places/", "POST", first)
+    if check("저장한 집 추가 201", st == 201, f"status={st} body={str(place)[:160]}"):
+        compare("저장한 집", place_fields, place)
+    second = dict(first, lat=37.5100, lng=126.9400, client_uuid=f"ctr-home-{uuid.uuid4().hex[:8]}")
+    st, err = api("/api/saved-places/", "POST", second)
+    check(
+        "같은 이름은 409, 코드는 앱이 아는 값",
+        st == 409 and bool(duplicate_code) and error_of(err).get("code") == duplicate_code[0],
+        f"status={st} code={error_of(err).get('code')!r} 앱={duplicate_code}",
+    )
+    check(
+        "이름 겹침 문구가 label 칸에 붙는다",
+        "label" in (error_of(err).get("details") or {}),
+        f"details={error_of(err).get('details')}",
+    )
+    st, listed = api("/api/saved-places/bulk/", "POST", {"items": [second]})
+    if check("기기 목록 올리기 200", st == 200, f"status={st} body={str(listed)[:160]}"):
+        compare("저장한 집 목록", list_fields, listed)
+        renamed = (listed or {}).get("renamed") or []
+        check("겹친 이름은 번호를 붙여 알린다", len(renamed) == 1, f"renamed={renamed}")
+        if renamed:
+            compare("이름 바꾼 항목", renamed_fields, renamed[0])
+            check(
+                "번호 붙인 이름과 보낸 이름",
+                renamed[0].get("label") == "본가 2" and renamed[0].get("requested_label") == "본가",
+                f"{renamed[0]}",
+            )
+
+
+def check_recurrence_scope(api: Api, events_api) -> None:
+    print("\n[10] 반복 일정 — scope=following 수정·삭제 (BE-A2)")
+    scope_source = REPOSITORY / "RecurrenceScope.kt"
+    following = literals(scope_source, r'FOLLOWING\("([^"]+)"\)')
+    body_key = literals(scope_source, r'addProperty\("([^"]+)",\s*EventScope\.FOLLOWING')
+    query_key = literals(events_api, r'@Query\("([^"]+)"\)\s*scope:')
+    if not check(
+        "앱이 보내는 범위 이름을 읽었다",
+        following == ["following"] and body_key == ["scope"] and query_key == ["scope"],
+        f"값={following} 본문 키={body_key} 쿼리 키={query_key}",
+    ):
+        return
+    first_day = (datetime.now(KST) + timedelta(days=1)).replace(
+        hour=7, minute=30, second=0, microsecond=0
+    )
+    st, series = api(
+        "/api/events", "POST",
+        {"title": "반복 확인", "start_at": first_day.isoformat(), "place": DEST,
+         "repeat_weekdays": list(range(7))},
+    )
+    if not check("반복 일정 생성 201", st == 201, f"status={st} body={str(series)[:160]}"):
+        return
+    recurrence = series.get("recurrence_id")
+    check(
+        "recurrence_id · repeat_weekdays 가 있다",
+        recurrence is not None and series.get("repeat_weekdays") == list(range(7)),
+        f"recurrence_id={recurrence} repeat_weekdays={series.get('repeat_weekdays')}",
+    )
+
+    def all_events() -> list[dict]:
+        _, page = api("/api/events?limit=100")
+        return (page or {}).get("results", [])
+
+    rows = sorted(
+        (e for e in all_events() if e.get("recurrence_id") == recurrence), key=lambda e: e["start_at"]
+    )
+    if not check("회차가 여러 개 펼쳐졌다", len(rows) >= 4, f"n={len(rows)}"):
+        return
+    # 제목만 바꾼다. 경로를 다시 풀지 않아 카카오 키가 있어도 쿼터를 쓰지 않는다. 가운데 회차에서 나누면
+    # 뒤 회차는 새 규칙(`recurrence_id`)으로 옮겨 간다(id 는 그대로). 그래서 아래는 id 로 찾는다.
+    body = {"title": "반복 확인 (이후)", body_key[0]: following[0]}
+    st, edited = api(f"/api/events/{rows[1]['id']}", "PATCH", body)
+    check("scope=following PATCH 200", st == 200, f"status={st} body={str(edited)[:160]}")
+    check(
+        "응답은 이 회차의 일정 객체 · 새 반복 id",
+        (edited or {}).get("id") == rows[1]["id"] and (edited or {}).get("recurrence_id") is not None,
+        f"id={(edited or {}).get('id')} recurrence_id={(edited or {}).get('recurrence_id')}",
+    )
+    titles = {e["id"]: e["title"] for e in all_events()}
+    check(
+        "앞 회차는 그대로, 이 회차부터 바뀐다",
+        titles.get(rows[0]["id"]) == "반복 확인"
+        and all(titles.get(r["id"]) == "반복 확인 (이후)" for r in rows[1:]),
+        f"{[titles.get(r['id']) for r in rows]}",
+    )
+    st, _ = api(f"/api/events/{rows[2]['id']}?{query_key[0]}={following[0]}", "DELETE")
+    check("scope=following DELETE 204", st == 204, f"status={st}")
+    left = {e["id"] for e in all_events()}
+    check(
+        "이 회차부터 뒤는 지워지고 앞은 남는다",
+        {rows[0]["id"], rows[1]["id"]} <= left and not any(r["id"] in left for r in rows[2:]),
+        f"남은={[r['id'] in left for r in rows]}",
+    )
+    st, err = api(f"/api/events/{rows[0]['id']}", "PATCH", {"title": "x", body_key[0]: "all"})
+    check(
+        "모르는 scope 는 400 · details.scope",
+        st == 400 and "scope" in (error_of(err).get("details") or {}),
+        f"status={st} details={error_of(err).get('details')}",
+    )
+
+
+def check_alarm_control(api: Api, events_api, event_id: int, plan_ok: bool) -> None:
+    print("\n[11] 알람 직접 제어 — alarm/time · confirm · proposal (BE-H3)")
+    time_req = dto_wire_names(events_api, "AlarmTimeRequest")
+    confirm_req = dto_wire_names(events_api, "AlarmConfirmRequest")
+    answer_req = dto_wire_names(events_api, "AlarmProposalAnswer")
+    proposal_codes = set(literals(
+        APP_SRC / "ui" / "home" / "HomeViewModel.kt",
+        r'"(no_alarm_proposal|alarm_proposal_changed|alarm_proposal_expired)"',
+    ))
+    if not check(
+        "앱 요청 이름을 읽었다",
+        time_req == ["alarm_at"] and confirm_req == ["alarm_at"] and answer_req == ["proposed_alarm_at"],
+        f"time={time_req} confirm={confirm_req} answer={answer_req}",
+    ):
+        return
+    _, event = api(f"/api/events/{event_id}")
+    plan = (event or {}).get("alarm_plan") or {}
+    if not (plan_ok and plan.get("alarm_at")):
+        # 카카오가 없으면 계획이 `route_failed` 다. 경로와 오류 모양만 본다. 계산된 계획으로 하는 검사는
+        # pytest(`apps/common/tests/test_app_contract.py`)가 카카오를 가짜로 바꿔 한다. 시각 범위 검사가
+        # 계획 검사보다 먼저라 일정 시작 한 시간 전을 보낸다.
+        start = datetime.fromisoformat((event or {}).get("start_at"))
+        st, err = api(
+            f"/api/events/{event_id}/alarm/time", "PUT",
+            {time_req[0]: (start - timedelta(hours=1)).isoformat()},
+        )
+        check(
+            "계획이 없으면 409 alarm_unavailable (경로가 연결돼 있다)",
+            st == 409 and error_of(err).get("code") == "alarm_unavailable"
+            and polite(error_of(err).get("message")),
+            f"status={st} body={str(err)[:160]}",
+        )
+        skip("알람 직접 제어 응답 필드", "계산된 계획이 없다 — pytest test_app_contract 가 본다")
+        return
+    alarm_fields = dto_wire_names(events_api, "AlarmPlanDto")
+    picked = (datetime.fromisoformat(plan["alarm_at"]) + timedelta(minutes=10)).isoformat()
+    st, body = api(f"/api/events/{event_id}/alarm/time", "PUT", {time_req[0]: picked})
+    new_plan = (body or {}).get("alarm_plan") or {}
+    check("직접 정한 시각 저장 200", st == 200, f"status={st} body={str(body)[:160]}")
+    compare("직접 정한 뒤 알람 계획", alarm_fields, new_plan)
+    check("alarm_source=user", new_plan.get("alarm_source") == "user", f"{new_plan.get('alarm_source')}")
+    st, body = api(f"/api/events/{event_id}/alarm/confirm", "POST", {confirm_req[0]: None})
+    check(
+        "확인 200 · alarm_confirmed",
+        st == 200 and ((body or {}).get("alarm_plan") or {}).get("alarm_confirmed") is True,
+        f"status={st}",
+    )
+    st, body = api(f"/api/events/{event_id}/alarm/time", "DELETE")
+    check(
+        "추천으로 되돌리기 200",
+        st == 200 and ((body or {}).get("alarm_plan") or {}).get("alarm_source") == "recommended",
+        f"status={st}",
+    )
+    st, err = api(f"/api/events/{event_id}/alarm/proposal/reject", "POST", {answer_req[0]: None})
+    check(
+        "제안이 없으면 409, 코드는 앱이 아는 값",
+        st == 409 and error_of(err).get("code") in proposal_codes,
+        f"status={st} code={error_of(err).get('code')!r} 앱={sorted(proposal_codes)}",
+    )
+
+
+def check_risk_options(api: Api, event_id: int, plan_ok: bool) -> None:
+    print("\n[12] 위험 옵션 — RiskOptionsDto (BE-H3c · H3e)")
+    risk_fields = dto_wire_names(REMOTE / "RiskOptionsDto.kt", "RiskOptionsDto")
+    check(
+        "RiskOptionsDto 가 recommended_key · probability_table 을 읽는다",
+        {"recommended_key", "probability_table"} <= set(risk_fields),
+        f"{risk_fields}",
+    )
+    st, risk = api(f"/api/events/{event_id}/risk-options")
+    if not check("위험 옵션 200", st == 200, f"status={st} body={str(risk)[:160]}"):
+        return
+    compare("위험 옵션", risk_fields, risk)
+    if not plan_ok:
+        check(
+            "계획이 없으면 이유를 말한다",
+            polite(risk.get("unavailable_reason")) and risk.get("probability_table") is None,
+            f"reason={risk.get('unavailable_reason')!r}",
+        )
+
+
+def check_learning_reset(api: Api) -> None:
+    print("\n[13] 쌓인 기록 초기화 — LearningResetResponse (BE-RESET)")
+    reset_fields = dto_wire_names(REMOTE / "AuthApi.kt", "LearningResetResponse")
+    st, reset = api("/api/auth/me/learning/reset", "POST")
+    if not check("초기화 200", st == 200, f"status={st} body={str(reset)[:160]}"):
+        return
+    compare("초기화 응답", reset_fields, reset)
+    deleted = (reset or {}).get("deleted") or {}
+    check(
+        "deleted 는 이름 → 정수 (앱 Map<String, Int>)",
+        bool(deleted) and all(isinstance(v, int) for v in deleted.values()),
+        f"deleted={deleted}",
+    )
+
+
+def check_inquiry(api: Api) -> None:
+    print("\n[14] 문의하기 — InquiryRequest / InquiryResponse (BE-H4b)")
+    support_api = REMOTE / "SupportApi.kt"
+    inquiry_req = dto_wire_names(support_api, "InquiryRequest")
+    inquiry_res = dto_wire_names(support_api, "InquiryResponse")
+    body = {
+        "message": "계약 확인용 문의예요. 답하지 않아도 돼요.",
+        "reply_email": "contract-check@example.com",
+        "app_version": "0.22.0",
+        "device": "contract check",
+    }
+    check(
+        "앱 문의 DTO 이름과 본문이 일치",
+        set(body) == set(inquiry_req),
+        f"앱={sorted(inquiry_req)} 요청={sorted(body)}",
+    )
+    st, sent = api("/api/support/inquiries", "POST", body)
+    if check("문의 201", st == 201, f"status={st} body={str(sent)[:160]}"):
+        compare("문의 응답", inquiry_res, sent)
+    st, err = api("/api/support/inquiries", "POST", dict(body, message="짧아요"))
+    check(
+        "짧은 문의는 400 · details.message 문구",
+        st == 400 and "message" in (error_of(err).get("details") or {}),
+        f"status={st} details={error_of(err).get('details')}",
+    )
+
+
+def check_route_history(api: Api, events_api) -> None:
+    print("\n[15] 다녀온 경로 — RouteHistoryResponse")
+    history_fields = dto_wire_names(events_api, "RouteHistoryResponse")
+    st, history = api("/api/routes/history?sort=recent&limit=10")
+    if check("다녀온 경로 200", st == 200, f"status={st} body={str(history)[:160]}"):
+        compare("다녀온 경로", history_fields, history)
+        # 새 계정은 지난 일정이 없어 비어 있다. 항목 필드는 pytest(test_app_contract)가 본다.
+        check("results 가 목록", isinstance((history or {}).get("results"), list), f"{history}")
+    st, err = api("/api/routes/history?sort=oldest")
+    check(
+        "모르는 sort 는 400 · details.sort",
+        st == 400 and "sort" in (error_of(err).get("details") or {}),
+        f"status={st}",
+    )
+
+
+def check_login_lock(base: str) -> None:
+    print("\n[16] 로그인 잠금 — details.remaining_attempts · locked_until (BE-A3)")
+    detail_keys = set(literals(REPOSITORY / "AuthRepository.kt", r'details\?\.get\("([^"]+)"\)'))
+    check(
+        "앱이 읽는 오류 details 키",
+        {"remaining_attempts", "locked_until", "retry_after_seconds"} <= detail_keys,
+        f"{sorted(detail_keys)}",
+    )
+    email = register(Api(base))
+    wrong = {"email": email, "password": "Wrong-password-0"}
+    st, err, _ = raw(base, "/api/auth/token", "POST", wrong)
+    remaining = (error_of(err).get("details") or {}).get("remaining_attempts")
+    check(
+        "틀리면 401 · remaining_attempts 정수",
+        st == 401 and isinstance(remaining, int),
+        f"status={st} details={error_of(err).get('details')}",
+    )
+    headers = {}
+    for _ in range(10):
+        st, err, headers = raw(base, "/api/auth/token", "POST", wrong)
+        if st != 401:
+            break
+    details = error_of(err).get("details") or {}
+    check(
+        "여러 번 틀리면 423 account_locked",
+        st == 423 and error_of(err).get("code") == "account_locked",
+        f"status={st} code={error_of(err).get('code')!r}",
+    )
+    check(
+        "423 details 에 locked_until(문자열) · retry_after_seconds(정수)",
+        isinstance(details.get("locked_until"), str)
+        and isinstance(details.get("retry_after_seconds"), int),
+        f"details={details}",
+    )
+    check("423 에 Retry-After 헤더", bool(headers.get("Retry-After")), f"{headers.get('Retry-After')!r}")
+
+    # 토큰이 없을 때의 공통 문구(N56 · AT-75). 전에는 "자격 인증 데이터가 제공되지 않았습니다." 였다.
+    st, err, _ = raw(base, "/api/events")
+    check(
+        "토큰 없이 401 문구가 해요체다 (N56)",
+        st == 401 and polite(error_of(err).get("message")),
+        f"status={st} message={error_of(err).get('message')!r}",
+    )
 
 
 def main() -> int:
@@ -900,6 +1225,9 @@ def main() -> int:
         "default_max_minutes" in details,
         f"details={details} — 앱이 '최대' 칸 아래에 붙인다",
     )
+
+    # --- 8~16. 0.21.0 · 0.22.0 API (P28 · N34) ----------------------------
+    check_iter4_apis(api, base, event_id, plan.get("status") == "ok")
 
     # --- 정리 -------------------------------------------------------------
     print("\n" + "=" * 74)
