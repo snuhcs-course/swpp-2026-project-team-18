@@ -47,6 +47,7 @@ import random
 import statistics
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import cached_property
 
 from django.db.models import QuerySet
 from django.utils import timezone as dj_tz
@@ -218,6 +219,8 @@ def estimate_prep(
     fallback_minutes: int,
     observations: dict[int, tuple[float, float, int]] | None = None,
     gps_samples: list[float] | None = None,
+    *,
+    blocks: list[RoutineBlock] | None = None,
 ) -> PrepEstimate:
     """준비 시간 분포를 만든다.
 
@@ -227,17 +230,23 @@ def estimate_prep(
     `gps_samples` 는 GPS 출발 기준 실제 준비 시간(분) 목록이다
     (`prep_observations.gps_prep_samples`). 있으면 블록·온보딩 추정을 사전값으로
     두고 그쪽으로 끌어당긴다.
+
+    `blocks` 는 이 일정에 **이미 고른** 블록 목록이다. 비우면 DB 에서 고른다(`_selected_blocks`).
+    알람 기준선 평가(`prediction.baseline_eval`)가 DB 없이 같은 추정기를 부를 때 넘긴다.
+
+    어느 출처로 만들지는 [PREP_SOURCES] 의 순서(GPS → 블록 기록 → 신고 범위 → 온보딩 →
+    고정값)로 정한다. 출처마다의 규칙은 아래 `PrepSource` 클래스들에 있다.
+    (Partly AI-generated (Claude))
     """
-    prior = _estimate_prep_prior(event, profile, fallback_minutes, observations)
-    # GPS 아침을 거르는 기준은 사용자가 **정한** 값(블록 신고 범위·온보딩)이다. 블록 기록을
-    # 섞은 값을 기준으로 쓰면 잘못 누른 기록이 기준까지 끌어올려 걸러야 할 아침이 통과한다
-    # (사용자 10-29 "55분 세팅한 거에서 지나치게 벗어난 건 학습에서 제외").
-    declared = (
-        _estimate_prep_prior(event, profile, fallback_minutes, None)
-        if prior.source == "observed"
-        else prior
+    inputs = PrepInputs(
+        event=event,
+        profile=profile,
+        fallback_minutes=fallback_minutes,
+        observations=observations or {},
+        gps_samples=gps_samples or [],
+        given_blocks=blocks,
     )
-    return _with_gps_samples(prior, gps_samples or [], declared.distribution.mean)
+    return _first_estimate(PREP_SOURCES, inputs)
 
 
 def _spread(d: dist.Distribution) -> float:
@@ -248,10 +257,8 @@ def _spread(d: dist.Distribution) -> float:
     return max(0.0, (d.quantile(0.8413) - d.quantile(0.1587)) / 2.0)
 
 
-def _with_gps_samples(
-    prior: PrepEstimate, samples: list[float], expected_minutes: float | None = None
-) -> PrepEstimate:
-    """GPS 출발 기준 실제 준비 시간으로 사전 추정을 갱신한다.
+def _blend_gps_samples(prior: PrepEstimate, samples: list[float]) -> PrepEstimate:
+    """GPS 출발 기준 실제 준비 시간으로 사전 추정을 갱신한다. `samples` 는 이미 거른 표본(1건 이상)이다.
 
     섞는 방식은 블록 관측과 같은 shrinkage 다(`dist.blend`). k 만 작다.
 
@@ -262,14 +269,7 @@ def _with_gps_samples(
     블록 내역은 총시간 비율로 늘이거나 줄인다. 블록 기록은 "어디에 시간을
     썼나" 의 비율로만 남고, 총량은 GPS 쪽을 따른다.
     """
-    # 정한 준비 시간에서 크게 벗어난 아침은 뺀다. 기준은 GPS 를 섞기 전의 값이다 — 섞은
-    # 값을 기준으로 쓰면 걸러진 표본이 다시 기준을 움직인다.
-    expected = prior.distribution.mean if expected_minutes is None else expected_minutes
-    samples = within_expected(samples, expected)
     n = len(samples)
-    if n == 0:
-        return prior
-
     mean = statistics.fmean(samples)
     sd = statistics.stdev(samples) if n >= 2 else _spread(prior.distribution)
     observed = dist.Normal(mean_min=mean, sd_min=sd)
@@ -289,34 +289,17 @@ def _with_gps_samples(
     )
 
 
-def _estimate_prep_prior(
-    event,
-    profile,
-    fallback_minutes: int,
-    observations: dict[int, tuple[float, float, int]] | None,
+def _combine_blocks(
+    blocks: list[RoutineBlock], observations: dict[int, tuple[float, float, int]]
 ) -> PrepEstimate:
-    """블록 기록·신고 범위·온보딩 값만으로 만든 준비 시간 분포."""
-    obs = observations or {}
-    blocks = _selected_blocks(event)
-
-    if not blocks:
-        # 블록이 없으면 온보딩 값 하나뿐이다. 값 하나에서 변동성을 만들 수
-        # 없으므로 sd=0 이다. τ 를 올려도 준비 시간이 변하지 않는다.
-        minutes = profile.onboarding_prep_min or fallback_minutes
-        return PrepEstimate(
-            distribution=dist.Normal(float(minutes), 0.0),
-            block_count=0,
-            source="onboarding" if profile.onboarding_prep_min else "fixed",
-            breakdown=[],
-        )
-
+    """블록 분포(신고 범위 + 블록 기록)를 임계경로로 합친다. 모듈 설명의 "임계경로" 참고."""
     rng = random.Random(MONTE_CARLO_SEED)
 
     dists: dict[int, dist.Distribution] = {}
     breakdown: list[dict] = []
     has_observed = False
     for b in blocks:
-        mean, sd, n = obs.get(b.pk, (None, None, 0))
+        mean, sd, n = observations.get(b.pk, (None, None, 0))
         if n > 0:
             has_observed = True
         d = block_distribution(b, mean, sd, n)
@@ -368,6 +351,156 @@ def _estimate_prep_prior(
         source=source,
         breakdown=breakdown,
     )
+
+
+# ---------------------------------------------------------------------------
+# 준비 시간 출처 (Strategy). docs/iter5/server-refactoring.md
+# ---------------------------------------------------------------------------
+#
+# 출처 하나가 클래스 하나다. 모두 `estimate(inputs)` 하나만 가지며, 그 출처로 만들 재료가
+# 없으면 None 을 돌려 다음 출처로 넘긴다. 믿는 순서는 [PREP_SOURCES] 의 순서가 정한다.
+
+
+@dataclass
+class PrepInputs:
+    """준비 시간 추정 한 번의 재료. 출처들이 함께 읽는다. `estimate_prep` 이 만든다.
+
+    블록 목록·블록 조합·사전값은 한 번만 만들고 기억한다. GPS 출처가 사전값을 쓰고,
+    거기서 답하지 않으면 다음 출처가 같은 값을 다시 고르기 때문이다.
+    """
+
+    event: object
+    profile: object
+    fallback_minutes: int
+    # `{block_id: (평균, 표준편차, 표본수)}`. 없으면 빈 dict.
+    observations: dict[int, tuple[float, float, int]]
+    # GPS 출발 기준 준비 시간(분), 최근 것부터. 거르기 전 값이다.
+    gps_samples: list[float]
+    # 호출자가 이미 고른 블록. None 이면 DB 에서 고른다(`_selected_blocks`).
+    given_blocks: list[RoutineBlock] | None = None
+    _combined: dict[bool, PrepEstimate] = field(default_factory=dict, repr=False)
+
+    @cached_property
+    def blocks(self) -> list[RoutineBlock]:
+        if self.given_blocks is not None:
+            return list(self.given_blocks)
+        return _selected_blocks(self.event)
+
+    def combined(self, *, with_records: bool) -> PrepEstimate:
+        """블록 조합. `with_records` 가 거짓이면 블록 기록 없이 신고 범위만 쓴다."""
+        if with_records not in self._combined:
+            self._combined[with_records] = _combine_blocks(
+                self.blocks, self.observations if with_records else {}
+            )
+        return self._combined[with_records]
+
+    @cached_property
+    def prior(self) -> PrepEstimate:
+        """GPS 를 섞기 전의 추정. GPS 출처의 사전값이다."""
+        return _first_estimate(PRIOR_SOURCES, self)
+
+    @cached_property
+    def declared(self) -> PrepEstimate:
+        """사용자가 **정한** 값(블록 신고 범위·온보딩)만으로 만든 추정. GPS 아침을 거르는 기준이다."""
+        if self.prior.source != "observed":
+            return self.prior
+        return _first_estimate(DECLARED_SOURCES, self)
+
+
+class PrepSource:
+    """준비 시간 출처 하나(Strategy). 재료가 없으면 None 을 돌려 다음 출처로 넘긴다."""
+
+    name = ""
+
+    def estimate(self, inputs: PrepInputs) -> PrepEstimate | None:
+        raise NotImplementedError
+
+
+class GpsPrepSource(PrepSource):
+    """GPS 출발 기준 실제 준비 시간. 나머지 출처로 만든 사전값(`inputs.prior`)을 실측 쪽으로 끌어당긴다."""
+
+    name = "gps"
+
+    def estimate(self, inputs: PrepInputs) -> PrepEstimate | None:
+        if not inputs.gps_samples:
+            return None
+        # 정한 준비 시간에서 크게 벗어난 아침은 뺀다. 기준은 사용자가 **정한** 값(블록 신고 범위·
+        # 온보딩)이다. 블록 기록을 섞은 값을 기준으로 쓰면 잘못 누른 기록이 기준까지 끌어올려 걸러야
+        # 할 아침이 통과한다(사용자 10-29 "55분 세팅한 거에서 지나치게 벗어난 건 학습에서 제외").
+        # GPS 를 섞은 값도 기준이 아니다 — 걸러진 표본이 다시 기준을 움직인다.
+        samples = within_expected(inputs.gps_samples, inputs.declared.distribution.mean)
+        if not samples:
+            return None
+        return _blend_gps_samples(inputs.prior, samples)
+
+
+class BlockRecordSource(PrepSource):
+    """고른 블록 중 하나라도 블록 기록(아침에 누른 기록)이 있으면, 신고 범위에 기록을 섞는다."""
+
+    name = "block_records"
+
+    def estimate(self, inputs: PrepInputs) -> PrepEstimate | None:
+        if not any(
+            inputs.observations.get(b.pk, (None, None, 0))[2] > 0 for b in inputs.blocks
+        ):
+            return None
+        return inputs.combined(with_records=True)
+
+
+class DeclaredRangeSource(PrepSource):
+    """블록이 있으면 블록마다 신고 범위(min~max)를 분포로 본다(`block_distribution`)."""
+
+    name = "declared_range"
+
+    def estimate(self, inputs: PrepInputs) -> PrepEstimate | None:
+        if not inputs.blocks:
+            return None
+        return inputs.combined(with_records=False)
+
+
+class OnboardingSource(PrepSource):
+    """온보딩에서 답한 준비 시간 하나. 값 하나라 sd=0 이다 — τ 를 올려도 준비 시간이 변하지 않는다."""
+
+    name = "onboarding"
+
+    def estimate(self, inputs: PrepInputs) -> PrepEstimate | None:
+        minutes = inputs.profile.onboarding_prep_min
+        if not minutes:
+            return None
+        return PrepEstimate(
+            distribution=dist.Normal(float(minutes), 0.0), block_count=0, source="onboarding",
+            breakdown=[],
+        )
+
+
+class FixedDefaultSource(PrepSource):
+    """아무 재료도 없을 때의 고정값(`fallback_minutes`). 늘 답한다."""
+
+    name = "fixed"
+
+    def estimate(self, inputs: PrepInputs) -> PrepEstimate | None:
+        return PrepEstimate(
+            distribution=dist.Normal(float(inputs.fallback_minutes), 0.0), block_count=0,
+            source="fixed", breakdown=[],
+        )
+
+
+# 믿는 순서. 앞의 출처가 답하면 뒤는 보지 않는다. 온보딩은 신고 범위 뒤라 블록이 없을 때만 쓰인다.
+PRIOR_SOURCES: tuple[PrepSource, ...] = (
+    BlockRecordSource(), DeclaredRangeSource(), OnboardingSource(), FixedDefaultSource(),
+)
+PREP_SOURCES: tuple[PrepSource, ...] = (GpsPrepSource(), *PRIOR_SOURCES)
+# GPS 아침을 거르는 기준(`PrepInputs.declared`). 사용자가 정한 값만 본다.
+DECLARED_SOURCES: tuple[PrepSource, ...] = PRIOR_SOURCES[1:]
+
+
+def _first_estimate(sources: tuple[PrepSource, ...], inputs: PrepInputs) -> PrepEstimate:
+    """순서대로 물어 처음 답한 출처의 추정. 마지막 출처(`FixedDefaultSource`)가 늘 답한다."""
+    for source in sources:
+        estimate = source.estimate(inputs)
+        if estimate is not None:
+            return estimate
+    raise AssertionError("준비 시간 출처가 하나도 답하지 않았다")
 
 
 # ---------------------------------------------------------------------------
@@ -465,6 +598,8 @@ def estimate_travel(
     *,
     walk_minutes: float = 0.0,
     walk_factor: float = 1.0,
+    corrections: tuple | None = None,
+    time_factor_value: float | None = None,
 ) -> TravelEstimate:
     """이동 시간 분포를 만든다.
 
@@ -476,6 +611,11 @@ def estimate_travel(
     두어 τ 가 이동 시간을 움직이지 않게 한다 — 변동성을 모르는데 움직이면 거짓이다.
 
     `depart_at` 은 계획한 출발 시각이다. 시간대 계수와 요일을 고르는 데 쓴다.
+
+    `corrections`(`(경로 보정, 전역 보정)`, 없으면 None)와 `time_factor_value`(1.0 에서 옮긴 시간대
+    계수)를 넘기면 `RouteCorrection` 을 읽지 않고 그 값을 쓴다. 알람 기준선 평가
+    (`prediction.baseline_eval`)가 그날까지의 기록으로 학습한 값을 DB 없이 넣는 자리다. 비우면
+    지금처럼 DB 에서 찾는다. (Partly AI-generated (Claude))
     """
     from apps.routing.models import MAX_FACTOR, MIN_FACTOR, travel_kind
 
@@ -483,7 +623,10 @@ def estimate_travel(
     walk = min(max(float(walk_minutes or 0.0), 0.0), raw)
     predicted = walk_adjusted_minutes(raw, walk, walk_factor)
     signature = route_signature(route_key)
-    specific, global_ = _lookup_correction(signature, mode or "", depart_at)
+    if corrections is None:
+        specific, global_ = _lookup_correction(signature, mode or "", depart_at)
+    else:
+        specific, global_ = corrections
 
     if specific is None and global_ is None:
         return TravelEstimate(
@@ -514,7 +657,10 @@ def estimate_travel(
         factor, sd, count = global_.factor, global_.sd_minutes, global_.sample_count
         source = "observed_global"
 
-    time_factor, _time_n = _time_factor(travel_kind(route_key, mode or ""), depart_at)
+    if time_factor_value is None:
+        time_factor, _time_n = _time_factor(travel_kind(route_key, mode or ""), depart_at)
+    else:
+        time_factor = time_factor_value
     # 곱한 결과가 학습 범위를 넘지 않게 한다. 범위 밖은 데이터 오류로 보는 기준이다.
     total = min(max(factor * time_factor, MIN_FACTOR), MAX_FACTOR)
 
