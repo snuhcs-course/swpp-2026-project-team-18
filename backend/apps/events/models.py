@@ -325,6 +325,17 @@ class Event(models.Model):
     prep_learning_excluded_at = models.DateTimeField(
         "준비 학습 제외 시각", null=True, blank=True, default=None, db_default=None
     )
+    # Partly AI-generated (Claude)
+    # 열린 채 남은 이동을 "도착 미확인" 으로 닫은 시각(iter5 P26 · US-32 · AT-48 · N51).
+    # null 이면 닫지 않았다.
+    #
+    # 출발 기록(또는 알람을 꺼 추적을 시작한 기록)은 있는데 도착 없이 기록 창(시작 + 1시간)이
+    # 끝난 일정이다. 밤 작업 `manage.py close_open_trips` 만 붙이고 뗀다. 도착을 만들지 않고
+    # 정시로도 지각으로도 세지 않는다(`observations.selection.completion`). 늦게 올라온 GPS
+    # 도착이 있으면 그 도착이 먼저이고, 다음 밤 작업이 표시를 뗀다.
+    trip_closed_at = models.DateTimeField(
+        "이동 닫은 시각(도착 미확인)", null=True, blank=True, default=None, db_default=None
+    )
 
     created_at = models.DateTimeField("생성 시각", auto_now_add=True)
     # 요청 생성 시에만 채운다. 서버가 펼친 반복 회차는 버전을 추측하지 않는다.

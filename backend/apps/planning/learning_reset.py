@@ -29,6 +29,8 @@
 - `common.ApiRequestLog`: 운영 기록. 보존 기간이 지나면 따로 지워진다.
 - 일정의 `skipped_at`(안 감) · `prep_learning_excluded_at`(학습 제외 표시) · `route_key`(고른 경로),
   `EventBlockSelection`(블록 체크): 사용자가 고르거나 팀이 붙인 표시다. 기록이 없으면 효과도 없다.
+  `trip_closed_at`(도착 미확인으로 닫음, `close_open_trips`)도 남는다. 도착을 만들지 않는 표시라
+  기록이 지워져도 리포트는 같은 "도착 미확인" 이다.
 
 ## 순서와 트랜잭션
 

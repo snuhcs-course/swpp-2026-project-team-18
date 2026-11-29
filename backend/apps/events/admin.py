@@ -122,6 +122,8 @@ class EventAdmin(admin.ModelAdmin):
     search_fields = ("title", "user__email", "user__nickname", "place__name")
     date_hierarchy = "start_at"
     autocomplete_fields = ("place", "user", "tag")
+    # Partly AI-generated (Claude) — 도착 미확인으로 닫은 표시는 밤 작업(`close_open_trips`)만 바꾼다.
+    readonly_fields = ("trip_closed_at",)
     # Partly AI-generated (Claude) — 기록 표는 읽기 전용으로 덧붙인다(위 _ReadOnlyRecordInline).
     inlines = [AlarmPlanInline, PlanRevisionInline, AlarmLogInline, TripObservationInline]
 
