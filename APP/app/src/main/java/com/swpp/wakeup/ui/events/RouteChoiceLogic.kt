@@ -124,6 +124,23 @@ internal object RouteChoiceLogic {
         Step(s, lineName(s), "$how · ${minutes(s.seconds)}분 탑승")
     }
 
+    // Partly AI-generated (Claude) — P29
+    /**
+     * 자동차 카드의 요약 줄. 자동차 후보가 여럿이면 서버가 `detail` 앞에 주요 도로를 붙여 주므로("신림로, 강남대로 경유 ·
+     * 택시 예상액") 보통은 null(서버 줄 그대로)이다. 다른 자동차 카드와 시간 · 요약 줄이 똑같아 구별되지 않을 때만
+     * key 의 주요 도로를 앞에 붙인다. 자동차가 아니거나 하나뿐이면 null.
+     */
+    fun carDetail(option: RouteOption, siblings: List<RouteOption>): String? {
+        if (!option.isCar) return null
+        val twin = siblings.any {
+            it.isCar && it.key != option.key && it.minutesLabel == option.minutesLabel && it.detailLine == option.detailLine
+        }
+        if (!twin || option.carRoads.isEmpty()) return null
+        val via = "${option.carRoads.take(2).joinToString(", ")} 경유"
+        if (option.detailLine.startsWith(via)) return null
+        return listOf(via, option.detailLine).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
     /** 대중교통 탭인가 */
     fun isTransit(option: RouteOption): Boolean = option.travelMode == RouteMode.TRANSIT
 }

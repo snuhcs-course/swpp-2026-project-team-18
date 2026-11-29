@@ -1149,13 +1149,24 @@ internal fun RouteCandidateResponse.toChoice(
     // 기본 선택은 지난번에 고른 경로·자주 쓰는 수단이 먼저다(todo §2 "경로 기본 선택"). 차가 없는
     // 사람에게 자동차가 가장 빠르다고 자동차 탭을 열지 않는다. 근거가 없으면 가장 빠른 후보.
     val preferred = preferredKey?.takeIf { key -> options.any { it.key == key } }
+    // P16. 기록이 없으면 서버의 요금을 따진 추천(최단과 거의 같은 시간에 확실히 싼 경로), 그다음 최단.
+    val recommended = recommendedKey?.takeIf { key -> options.any { it.key == key } }
+    val fastest = fastestKey?.takeIf { key -> options.any { it.key == key } }
     return RouteChoice(
         originLabel = this.origin?.label?.takeIf { it.isNotBlank() } ?: origin?.name ?: "집",
         destination = destination.name,
         options = options,
         selectedKey = preferred
-            ?: fastestKey?.takeIf { key -> options.any { it.key == key } }
+            ?: recommended
+            ?: fastest
             ?: fallback?.key,
+        recommendedKey = recommended,
+        recommendedNote = recommended?.let { key ->
+            fareTradeNote(
+                recommended = candidates.firstOrNull { it.key == key },
+                fastest = candidates.firstOrNull { it.key == (fastest ?: fallback?.key) },
+            )
+        },
         // 프로필 집은 null로 남겨 일정 생성 때 서버 기본 출발지를 사용한다.
         originLat = origin?.lat,
         originLng = origin?.lng,
@@ -1204,6 +1215,11 @@ internal fun RouteCandidateDto.toOption(fetchedAtElapsedMs: Long = 0L): RouteOpt
         guide = guide?.trim()?.takeIf { it.isNotEmpty() },
         departAt = localTimeOf(departAt),
         arriveAt = localTimeOf(arriveAt),
+        // 추천 경로의 key 는 "car" 라 주요 도로가 member_keys 에만 있다(P29).
+        carRoads = (listOf(key) + memberKeys.orEmpty())
+            .firstOrNull { it.startsWith("car:") }
+            ?.removePrefix("car:")?.split(">")?.map(String::trim)?.filter(String::isNotEmpty)
+            .orEmpty(),
         // segments 가 null 인 경우가 정상이다 — 구버전 서버 응답과 Gson 의
         // 기본값 무시가 겹치는 자리다. 근거는 RouteCandidateDto.segments 주석.
         segments = RouteSegments(
@@ -1803,6 +1819,23 @@ internal fun preferredCaptionOf(basis: String?, match: String?): String? = when 
         if (match == RouteCandidateResponse.MATCH_SAME_MODE) "지난번과 같은 수단" else "지난번에 고른 경로"
     RouteCandidateResponse.BASIS_RECENT_MODE -> "자주 쓰는 수단"
     else -> null
+}
+
+// Partly AI-generated (Claude) — P16
+/**
+ * 추천 경로가 최단이 아닐 때 그 카드에 다는 이유. "3분 더 걸리지만 1,500원 싸요".
+ *
+ * 숫자는 두 후보의 `minutes` · `fare` 그대로다. 추천이 최단과 같거나, 어느 쪽 요금이라도 모르거나,
+ * 추천이 더 싸지 않으면 null — 이유를 지어내지 않는다. 시간이 같으면(환승 수로 갈린 최단) "시간은 같고".
+ */
+internal fun fareTradeNote(recommended: RouteCandidateDto?, fastest: RouteCandidateDto?): String? {
+    if (recommended == null || fastest == null || recommended.key == fastest.key) return null
+    val saving = (fastest.fare ?: return null) - (recommended.fare ?: return null)
+    if (saving <= 0) return null
+    val slower = recommended.minutes - fastest.minutes
+    if (slower < 0) return null
+    val won = "%,d원".format(java.util.Locale.KOREA, saving)
+    return if (slower == 0) "시간은 같고 $won 싸요" else "${slower}분 더 걸리지만 $won 싸요"
 }
 
 /** 서버 ISO 시각 → 기기 시간대의 날짜 · 시각. 없거나 읽을 수 없으면 null (Partly AI-generated (Claude)) */

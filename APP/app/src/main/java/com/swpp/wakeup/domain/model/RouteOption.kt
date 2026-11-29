@@ -45,6 +45,8 @@ data class RouteOption(
     val departAt: java.time.LocalDateTime? = null,
     /** 서버가 준 도착 시각(= 요청한 도착 목표). 구버전 서버면 null */
     val arriveAt: java.time.LocalDateTime? = null,
+    /** 자동차만: 주요 도로(서버 key `car:<도로>><도로>…`, P29). 모르면 빈 목록 */
+    val carRoads: List<String> = emptyList(),
 ) {
     /** 자동차는 요금이 크게 다르므로 화면에서 구분해 표시한다. */
     val isCar: Boolean get() = key == "car" || key.startsWith("car:")
@@ -128,7 +130,18 @@ data class RouteChoice(
     val preferredCaption: String? = null,
     /** 서버 `preferred_basis`(`same_destination` / `recent_mode`). 경로 칸 자동 채우기가 본다(C8) */
     val preferredBasis: String? = null,
+    /** 서버의 요금을 따진 기본 추천(`recommended_key`, P16). 기록이 없을 때 처음 고르는 후보. 없으면 null */
+    val recommendedKey: String? = null,
+    /** 추천이 최단이 아닐 때의 이유. "3분 더 걸리지만 1,500원 싸요". 최단이 추천이면 null */
+    val recommendedNote: String? = null,
 ) {
+    /**
+     * 카드 [key] 에 달 추천 이유. "지난번에 고른 경로" 같은 기록 문구가 붙는 카드에는 겹쳐 달지 않는다.
+     * (Partly AI-generated (Claude))
+     */
+    fun recommendedNoteFor(key: String): String? =
+        recommendedNote?.takeIf { key == recommendedKey && !(key == preferredKey && preferredCaption != null) }
+
     /** 사용자가 집 대신 다른 출발지를 고른 상태인지. */
     val hasCustomOrigin: Boolean get() = originLat != null && originLng != null
 

@@ -84,4 +84,70 @@ class RoutePreferenceTest {
         assertEquals("40분", same.minutesLabel)
         assertEquals("14분", old.minutesLabel)
     }
+
+    // Partly AI-generated (Claude) — P16
+    private val priced = """
+        "transit":[{"key":"transit:9707","mode":"버스","minutes":30,"distance_m":9000,"fare":3000},
+                   {"key":"transit:2호선>5513","mode":"지하철+버스","minutes":33,"distance_m":9100,"fare":1500},
+                   {"key":"transit:5516","mode":"버스","minutes":40,"distance_m":9300,"fare":1500}],
+        "walk":[{"key":"walk","mode":"도보","minutes":120,"distance_m":9000,"fare":null}],
+        "fastest_key":"transit:9707","recommended_key":"transit:2호선>5513"
+    """
+
+    @Test
+    fun `기록이 없으면 서버의 요금 추천을 고르고 이유를 단다`() {
+        val choice = response("""{"origin":null,$priced}""").toChoice(destination, origin = null)
+
+        assertEquals("transit:2호선>5513", choice.selectedKey)
+        assertEquals("transit:2호선>5513", choice.recommendedKey)
+        assertEquals("3분 더 걸리지만 1,500원 싸요", choice.recommendedNote)
+        assertEquals("3분 더 걸리지만 1,500원 싸요", choice.recommendedNoteFor("transit:2호선>5513"))
+        assertNull(choice.recommendedNoteFor("transit:9707"))
+    }
+
+    @Test
+    fun `지난번에 고른 경로가 요금 추천보다 먼저다`() {
+        val choice = response(
+            """{"origin":null,$priced,"preferred_key":"transit:5516","preferred_basis":"same_destination"}"""
+        ).toChoice(destination, origin = null)
+
+        assertEquals("transit:5516", choice.selectedKey)
+        // 추천 카드의 이유는 그대로 보인다(고른 카드가 아니어도 왜 추천인지 말한다)
+        assertEquals("3분 더 걸리지만 1,500원 싸요", choice.recommendedNoteFor("transit:2호선>5513"))
+        // 기록 문구가 붙는 카드에는 겹쳐 달지 않는다
+        val same = response(
+            """{"origin":null,$priced,"preferred_key":"transit:2호선>5513","preferred_basis":"recent_mode"}"""
+        ).toChoice(destination, origin = null)
+        assertNull(same.recommendedNoteFor("transit:2호선>5513"))
+    }
+
+    @Test
+    fun `추천이 최단이거나 구버전 서버거나 후보에 없으면 최단으로 열고 이유를 달지 않는다`() {
+        val sameAsFastest = response("""{"origin":null,$candidates,"recommended_key":"car"}""")
+            .toChoice(destination, origin = null)
+        val old = response("""{"origin":null,$candidates}""").toChoice(destination, origin = null)
+        val missing = response("""{"origin":null,$candidates,"recommended_key":"transit:9999"}""")
+            .toChoice(destination, origin = null)
+
+        assertEquals("car", sameAsFastest.selectedKey)
+        assertNull(sameAsFastest.recommendedNote)
+        assertEquals("car", old.selectedKey)
+        assertNull(old.recommendedKey)
+        assertEquals("car", missing.selectedKey)
+        assertNull(missing.recommendedKey)
+    }
+
+    @Test
+    fun `요금 이유는 응답 숫자로만 만든다`() {
+        fun dto(key: String, minutes: Int, fare: Int?) = gson.fromJson(
+            """{"key":"$key","mode":"버스","minutes":$minutes,"distance_m":1000,"fare":${fare ?: "null"}}""",
+            RouteCandidateDto::class.java,
+        )
+        assertEquals("시간은 같고 2,000원 싸요", fareTradeNote(dto("b", 20, 1500), dto("a", 20, 3500)))
+        assertEquals("5분 더 걸리지만 12,300원 싸요", fareTradeNote(dto("b", 25, 1500), dto("car", 20, 13800)))
+        assertNull("요금을 모르면 이유를 지어내지 않는다", fareTradeNote(dto("b", 22, null), dto("a", 20, 3000)))
+        assertNull(fareTradeNote(dto("b", 22, 3000), dto("a", 20, 3000)))
+        assertNull(fareTradeNote(dto("a", 20, 1500), dto("a", 20, 1500)))
+        assertNull(fareTradeNote(null, dto("a", 20, 1500)))
+    }
 }

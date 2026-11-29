@@ -463,6 +463,12 @@ data class RouteCandidateResponse(
     val bicycle: List<RouteCandidateDto>? = null,
     @SerializedName("fastest_key") val fastestKey: String? = null,
     /**
+     * 기록과 상관없는 기본 추천(P16, iter5). 보통 [fastestKey] 와 같고, 최단보다 조금(최단의 20%, 2~5분)만
+     * 느리면서 500원 이상 싼 경로가 있으면 그쪽이다(서버 `clients.fare_aware_pick`). 기본 선택 순서는
+     * [preferredKey] → 이것 → [fastestKey] 다. 후보가 없거나 구버전 서버면 null. (Partly AI-generated (Claude))
+     */
+    @SerializedName("recommended_key") val recommendedKey: String? = null,
+    /**
      * 기본으로 고를 후보(todo §1 "경로 선택 기본값을 이전 선택 이동수단으로"). 같은 목적지(100m 안)의
      * 최근 선택, 없으면 최근 선택 10개에서 가장 많이 고른 수단의 후보. 고를 근거가 없거나 그 수단의
      * 후보가 없으면 셋 다 null 이고 그때는 [fastestKey] 를 쓴다. 구버전 서버도 null 이다.
@@ -554,6 +560,11 @@ data class RouteCandidateDto(
     val path: JsonElement? = null,
     /** 서버가 출발지·도착지와 실제 경로 정보로 만든 안내. 구버전은 null. */
     val guide: String? = null,
+    /**
+     * 이 카드로 합친 후보들의 key. 자동차 추천 경로는 `["car", "car:<주요 도로>"]` 다(P29). 구버전 서버면 null.
+     * (Partly AI-generated (Claude))
+     */
+    @SerializedName("member_keys") val memberKeys: List<String>? = null,
 ) {
     val routePoints: List<List<Double>> get() = path.toLatLngPairs()
 }

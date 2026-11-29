@@ -226,6 +226,8 @@ fun RouteChoiceScreen(
                                 destination = choice.destination,
                                 onPreview = if (previewable) ({ onPreview(option.key) }) else null,
                                 caption = choice.preferredCaption?.takeIf { option.key == choice.preferredKey },
+                                recommendNote = choice.recommendedNoteFor(option.key),
+                                carDetail = RouteChoiceLogic.carDetail(option, inMode),
                             )
                             if (selected) RouteGuide(option.guide)
                         }
@@ -433,6 +435,10 @@ private fun RouteCard(
     onPreview: (() -> Unit)? = null,
     /** 기본으로 고른 이유. "지난번에 고른 경로". 없으면 그리지 않는다 */
     caption: String? = null,
+    /** 추천 경로가 최단이 아닐 때의 이유(P16). "3분 더 걸리지만 1,500원 싸요". 없으면 그리지 않는다 */
+    recommendNote: String? = null,
+    /** 자동차 요약 줄. 자동차 카드가 여럿이면 서로 구별되는 줄([RouteChoiceLogic.carDetail]). null 이면 [RouteOption.detailLine] */
+    carDetail: String? = null,
 ) {
     val cardOpensMap = onPreview != null && option.opensPreviewOnTap
     Column(
@@ -477,6 +483,16 @@ private fun RouteCard(
                         modifier = Modifier.align(Alignment.CenterVertically).testTag("route_preferred"),
                     )
                 }
+                // 추천이 최단이 아닌 이유(P16) — 기록 문구와 같은 주황 굵은 글자
+                recommendNote?.let {
+                    Text(
+                        text = it,
+                        color = JitColor.Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.CenterVertically).testTag("route_recommended"),
+                    )
+                }
                 // 서버 배지("최단 시간" 등, 문구 그대로) — 예전 [RouteBadges] 와 같은 주황 글자 · 회색 알약
                 option.badges.forEach { badge ->
                     Text(
@@ -509,9 +525,15 @@ private fun RouteCard(
         }
         if (option.travelMode == RouteMode.BICYCLE) {
             MetricCells(bicycleMetrics(option))
-        } else if (!RouteChoiceLogic.isTransit(option) && option.detailLine.isNotBlank()) {
-            // 자동차 · 도보는 서버 요약 한 줄 그대로("택시 예상액 · 4.3km · 7,600원", "1.2km")
-            Text(text = option.detailLine, color = JitColor.TextSecondary, fontSize = 12.sp)
+        } else if (!RouteChoiceLogic.isTransit(option) && (carDetail ?: option.detailLine).isNotBlank()) {
+            // 자동차 · 도보는 서버 요약 한 줄 그대로("택시 예상액 · 4.3km · 7,600원", "1.2km").
+            // 자동차가 여럿이면 서버가 앞에 주요 도로를 붙인다("신림로, 강남대로 경유 · …", P29).
+            Text(
+                text = carDetail ?: option.detailLine,
+                color = JitColor.TextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.testTag("route_detail_${option.key}"),
+            )
         }
         if (RouteChoiceLogic.isTransit(option)) {
             val cells = RouteChoiceLogic.barCells(option)
