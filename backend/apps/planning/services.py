@@ -41,11 +41,10 @@ from datetime import timedelta
 
 from django.db import transaction
 from django.db.models import Avg, Count, StdDev
-from rest_framework.exceptions import ValidationError
 
-from apps.events.geo import validate_route_distance
 from apps.events.models import Event
-from apps.routing import alternatives, clients
+# `clients` 는 경로 조회(`alarm_chain.LookupRoute`)가 쓴다. 테스트가 `services.clients` 를 바꿔 끼운다.
+from apps.routing import alternatives, clients  # noqa: F401
 from apps.routing.models import BICYCLE, CAR, WALK, travel_kind, walk_factor_for
 
 from . import alarm_control, buffers, estimators, history, prep_observations
@@ -155,106 +154,15 @@ def compute_and_store(event: Event, *, trigger: str = "") -> AlarmPlan:
 
     `trigger` 는 부른 곳(`PlanRevision.Trigger`)이다. 계획 이력에 "왜 다시 계산했나" 로
     남는다. 비워도 된다(관리 명령·테스트). (Partly AI-generated (Claude))
+
+    단계(목적지 → 출발지 → 거리 → 경로 조회 → 버퍼 → 분포 → 시각 → 경로 칸 → 저장)와
+    멈추는 상태는 `alarm_chain.COMPUTE_CHAIN` 에 있다(Chain of Responsibility).
     """
-    profile = event.user.profile
+    # alarm_chain 이 이 모듈의 도우미를 쓴다. 맨 위에서 import 하면 순환한다.
+    from . import alarm_chain
 
-    defaults = _blank_fields(event)
-
-    # 1) 집 목적지는 계산할 때마다 현재 프로필에서 해석한다.
-    destination = event.resolve_destination(profile)
-    if destination is None:
-        defaults["status"] = (
-            AlarmPlan.Status.NO_HOME if event.destination_is_home else AlarmPlan.Status.NO_PLACE
-        )
-        return _upsert(event, defaults, trigger=trigger)
-
-    # 2) 출발지를 모르면 이동 시간을 구할 수 없다.
-    #
-    # 일정에 지정된 출발지가 우선이고 없으면 프로필의 집이다. 둘 다 없을 때만
-    # NO_HOME 이다 — 집을 설정하지 않았어도 일정마다 출발지를 골랐으면 알람을
-    # 계산할 수 있다.
-    origin = event.resolve_origin(profile)
-    if origin is None:
-        defaults["status"] = AlarmPlan.Status.NO_HOME
-        return _upsert(event, defaults, trigger=trigger)
-    origin_lat, origin_lng, _origin_label = origin
-    dest_lat, dest_lng, _dest_label = destination
-
-    # 집 변경으로 기존 일정의 양 끝이 가까워질 수 있다. 낡은 계획을 지우고
-    # 외부 경로 호출 전에 중단한다. API 저장 검증과 같은 거리 규칙을 쓴다.
-    try:
-        validate_route_distance(origin_lat, origin_lng, dest_lat, dest_lng)
-    except ValidationError:
-        defaults["status"] = AlarmPlan.Status.ROUTE_FAILED
-        return _upsert(event, defaults, trigger=trigger)
-
-    # 3) 경로 조회.
-    #
-    # 사용자가 경로를 골랐으면 그 수단만 다시 조회한다(호출 1회). 저장해 둔
-    # 소요시간을 재사용하지 않는다 — 배차가 바뀌면 낡은 값이고, 클라이언트가
-    # 보낸 값은 조작할 수 있다.
-    #
-    # 고르지 않았으면 서버가 도보·대중교통 중 빠른 쪽을 택한다.
-    # 출발지는 2번에서 정한 값을 쓴다. 여기서 프로필 집을 다시 읽으면, 사용자가
-    # 경로 선택 화면에서 고른 출발지와 달라져 엉뚱한 소요시간이 나온다.
-    if event.route_key:
-        route, degraded = clients.resolve_route(
-            event.route_key,
-            start_lat=origin_lat,
-            start_lng=origin_lng,
-            end_lat=dest_lat,
-            end_lng=dest_lng,
-        )
-    else:
-        route, degraded = clients.best_route(
-            start_lat=origin_lat,
-            start_lng=origin_lng,
-            end_lat=dest_lat,
-            end_lng=dest_lng,
-        )
-    if degraded or not route:
-        kept = _keep_previous_plan(event, trigger)
-        if kept is not None:
-            return kept
-        defaults["status"] = AlarmPlan.Status.ROUTE_FAILED
-        return _upsert(event, defaults, trigger=trigger)
-
-    # 4) 분포 추정.
-    #
-    # 준비: 루틴 블록이 있으면 블록 조합에서, 없으면 온보딩 값 하나에서.
-    # 이동: 카카오 점추정치에 관측된 경로 보정을 적용.
-    buffer = buffers.current(event.user_id)
-    prep, travel = estimate_components(event, route, buffer_minutes=buffer.minutes)
-
-    # 5) 시각으로 환산. 경로를 다시 조회하지 않는 재계산(`refresh`)과 같은 규칙이다.
-    defaults.update(
-        alarm_fields(event, prep, travel, route_source=route.get("source") or "", buffer=buffer)
-    )
-    defaults.update(
-        {
-            "travel_mode": (route.get("mode") or "")[:20],
-            # 요약 문자열은 clients 가 만든다. 같은 규칙을 두 곳에 두지 않는다.
-            "route_summary": (route.get("summary") or f"{defaults['travel_minutes']}분")[:200],
-            "route_key": (route.get("key") or "")[:120],
-            "route_detail": (route.get("detail") or "")[:120],
-            # 지도에 그릴 경로선과 진행률의 분모. 좌표를 못 받았으면 빈 배열이고
-            # 앱은 지도 자리에 안내만 띄운다 — 알람 계산은 그대로 성립한다.
-            "route_path": route.get("path") or [],
-            "route_distance_m": route.get("path_distance_m"),
-            # 지금 더 빠른 대안. 고른 경로는 위에서 그대로 저장했고, 이건 지도에
-            # 겹쳐 보여 주기만 한다. `resolve_route` 가 대중교통을 고른 경우에만
-            # 채워 주고, 같은 경로거나 더 느리면 아예 붙이지 않는다.
-            **_alternative_fields(route),
-        }
-    )
-    return _upsert(
-        event,
-        defaults,
-        trigger=trigger,
-        # 카카오가 준 분 그대로(G2). 계획의 `travel_minutes` 는 보정·τ 분위수가 들어간 값이다.
-        route_minutes_raw=_raw_minutes(route),
-        walk_minutes_raw=walk_raw_minutes(route),
-        components=(prep, travel),
+    return alarm_chain.run(
+        alarm_chain.COMPUTE_CHAIN, alarm_chain.PlanContext(event, trigger=trigger)
     )
 
 
