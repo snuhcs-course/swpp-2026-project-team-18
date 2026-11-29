@@ -54,7 +54,7 @@ from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Prefetch
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
 
 from apps.events.alarms import alarm_states
@@ -274,10 +274,25 @@ class Outcome:
     slack_minutes: float | None
     depart_at: datetime | None
     arrive_at: datetime | None
+    # Partly AI-generated (Claude)
+    #: 대표 도착 관측(`selection.representative`). 판별기·도착한 자리를 내릴 때 쓴다
+    arrival: TripObservation | None = None
+    #: 완료 상태(`selection.completion`). 도착 미확인은 정시도 지각도 아니다
+    completion: str = selection.COMPLETION_OPEN
 
     @property
     def has_arrival(self) -> bool:
         return self.arrive_at is not None
+
+    @property
+    def arrival_detector(self) -> str | None:
+        """`gps` / `manual`. 도착이 없으면 None."""
+        return self.arrival.detector if self.arrival is not None else None
+
+    @property
+    def arrival_position(self) -> str | None:
+        """`near` / `far` / `unknown`. 도착이 없으면 None(`selection.arrival_position`)."""
+        return selection.arrival_position(self.arrival)
 
     @property
     def on_time(self) -> bool | None:
@@ -320,8 +335,13 @@ def collect_outcomes(
     **아직 오지 않은 일정은 제외한다.** 결과가 없는 일정을 "지각 아님" 으로
     세면 정시율이 부풀려진다.
 
+    단, **시작 전이어도 도착한 일정은 넣는다**(iter5 P17). 일정은 도착이 있으면 완료이고
+    (`selection.completion`), 시작 전 도착은 정시다. 예전에는 시작 시각이 지나야 목록에 들어와
+    "도착했어요" 를 누른 직후 리포트에 아무것도 나오지 않았다.
+
     도착 관측이 없는 일정도 목록에 담는다. 캘리브레이션은 제외하지만, "관측이
-    없어서 셀 수 없는 아침이 몇 번" 을 보여주는 것이 정직하다.
+    없어서 셀 수 없는 아침이 몇 번" 을 보여주는 것이 정직하다. 기록 창(시작 + 1시간)이
+    끝난 그런 일정은 도착 미확인이다 — 정시도 지각도 아니다.
 
     **"안 감" 으로 표시한 일정은 뺀다**(`Event.skipped_at`). 안 간 아침은 측정
     실패가 아니고, 그날 관측은 실제 등굣길이 아니다. 버퍼 조정(`planning.buffers`)도
@@ -329,12 +349,17 @@ def collect_outcomes(
     """
     now = timezone.now()
     start = since or (now - timedelta(days=DEFAULT_LOOKBACK_DAYS))
-    end = min(until or now, now)
+    passed = min(until or now, now)
 
+    events = Event.objects.filter(user=user, start_at__gte=start, skipped_at__isnull=True)
+    if until is not None:
+        events = events.filter(start_at__lte=until)
+    # Partly AI-generated (Claude) — 시작이 지났거나, 아직이어도 도착 관측이 있는 일정.
+    arrived = TripObservation.objects.filter(
+        event=OuterRef("pk"), kind=TripObservation.Kind.ARRIVE
+    )
     events = (
-        Event.objects.filter(
-            user=user, start_at__gte=start, start_at__lte=end, skipped_at__isnull=True,
-        )
+        events.filter(Q(start_at__lte=passed) | Q(Exists(arrived)))
         .select_related("alarm_plan", "tag", "user__profile")
         .prefetch_related(
             Prefetch(
@@ -351,6 +376,9 @@ def collect_outcomes(
         obs = _observations_by_kind(event)
         arrive = obs.get(TripObservation.Kind.ARRIVE)
         depart = obs.get(TripObservation.Kind.DEPART)
+        if arrive is None and event.start_at > passed:
+            # 도착 관측은 있지만 믿을 수 없는 수동뿐이다(기기 시계 오류). 아직 오지 않은 일정이다.
+            continue
 
         slack = None
         if arrive is not None:
@@ -365,6 +393,8 @@ def collect_outcomes(
                 slack_minutes=slack,
                 depart_at=depart.observed_at if depart else None,
                 arrive_at=arrive.observed_at if arrive else None,
+                arrival=arrive,
+                completion=selection.completion(event, arrive, now),
             )
         )
     return outcomes
@@ -695,6 +725,18 @@ def weekly(user, *, anchor: date | None = None) -> dict:
         "arrived_count": len(arrived),
         # 결과를 알 수 없는 아침 수. 숨기면 정시율이 실제보다 좋아 보인다.
         "unobserved_count": len(outcomes) - len(arrived),
+        # Partly AI-generated (Claude) — iter5 P17·P26. 그중 기록 창이 끝난 것(도착 미확인).
+        # 나머지는 아직 창이 열려 있다. 정시도 지각도 아니다.
+        "arrival_unconfirmed_count": sum(
+            1 for o in outcomes if o.completion == selection.COMPLETION_UNCONFIRMED
+        ),
+        # 도착 기록 중 직접 누른 것, 그중 목적지 밖이 확실했던 것. 둘 다 정시율에 든다.
+        "manual_arrived_count": sum(
+            1 for o in arrived if o.arrival_detector == TripObservation.Detector.MANUAL
+        ),
+        "away_arrived_count": sum(
+            1 for o in arrived if o.arrival_position == selection.POSITION_FAR
+        ),
         # "안 감" 으로 표시한 지난 일정 수. 위 모든 수에서 빠져 있다.
         "skipped_count": _skipped_count(user, start, end),
         "on_time_count": len(on_time),
@@ -985,6 +1027,13 @@ def _outcome_row(
         "date": local.date().isoformat(),
         "weekday": local.weekday(),
         "result": result,
+        # Partly AI-generated (Claude) — iter5 P17·P26. `arrived` / `arrival_unconfirmed` / `open`.
+        # 도착 미확인과 열림은 둘 다 `result=unobserved` 다(`selection.completion`).
+        "completion": outcome.completion,
+        # 도착을 정한 판별기(`gps` / `manual`)와 도착한 자리(`near` / `far` / `unknown`).
+        # `far` 는 직접 누른 도착이 목적지 100m 밖이 확실했다는 뜻이다(`selection.arrival_position`).
+        "arrival_detector": outcome.arrival_detector,
+        "arrival_position": outcome.arrival_position,
         "slack_minutes": outcome.slack_minutes,
         # 계획 응답과 같은 값(1~99, BE-P100). 0.21.0 이 저장한 100 도 99 다.
         "on_time_probability": (
