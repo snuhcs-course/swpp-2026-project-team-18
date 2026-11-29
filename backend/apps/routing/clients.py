@@ -28,6 +28,8 @@ from django.conf import settings
 
 from apps.common.geo import distance_meters as _haversine_meters
 
+from . import alternatives
+
 logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 5
@@ -1768,56 +1770,9 @@ def candidate_guide(candidate: dict, origin_label: str, destination_label: str) 
     )
 
 
-def _transit_label(route_key: str) -> str:
-    """대중교통 key 에서 사람이 읽는 노선 이름.
-
-    `transit:9호선>2호선` → `9호선 → 2호선`.
-
-    key 는 `_transit_candidates` 가 `">".join(chain)` 으로 만든 것이고 노선
-    이름에는 `>` 가 들어가지 않으므로 이 변환은 정확한 역산이다. 후보의
-    `detail` 을 쓰지 않는 이유는 그쪽에 `"(대체 3개)"` 가 붙기 때문이다 —
-    대안을 한 줄로 알릴 때는 노선 이름만 있으면 된다.
-    """
-    prefix = "transit:"
-    if not route_key.startswith(prefix):
-        return ""
-    return route_key[len(prefix):].replace(">", " → ")
-
-
-def _with_alternative(chosen: dict, fastest: dict) -> dict:
-    """고른 경로에 "지금 더 빠른 대안" 을 붙인다.
-
-    **고른 경로를 바꾸지 않는다.** 사용자가 일정을 만들 때 고른 수단이 계산의
-    기준으로 남고, 더 빠른 쪽은 지도에 겹쳐 보여 주기만 한다. 바꿀지는 사람이
-    정한다.
-
-    **카카오 호출이 늘지 않는다.** `resolve_route` 는 대중교통 후보 목록을 한 번
-    받아 그 안에서 고른 key 를 찾으므로 최단 후보는 이미 같은 응답에 있다.
-
-    `faster_minutes` 를 여기서 계산하는 것이 중요하다. 두 값 모두 **카카오
-    원값**이라 같은 기준으로 비교된다. 호출자 쪽에서 계획에 저장된
-    `travel_minutes`(학습 보정 + tau 분위수가 들어간 값)와 대안의 원값을 빼면
-    기준이 다른 두 수를 빼는 것이 되어, 실제보다 크거나 작은 차이가 나온다.
-    """
-    if fastest["key"] == chosen["key"]:
-        return chosen
-    faster_by = chosen["minutes"] - fastest["minutes"]
-    if faster_by <= 0:
-        return chosen
-    return {
-        **chosen,
-        "alternative": {
-            "key": fastest["key"],
-            "label": _transit_label(fastest["key"]),
-            "faster_minutes": faster_by,
-            "path": fastest.get("path") or [],
-            # 이동 중 바꾸기 판정(`planning.live_switch`)이 쓴다. 도착 예상에 걷는 속도를
-            # 반영하고 첫 승차의 실시간 도착을 붙이려면 원값과 구간이 필요하다.
-            "minutes": fastest["minutes"],
-            "mode": fastest.get("mode") or "",
-            "segments": fastest.get("segments") or [],
-        },
-    }
+# 대안 만들기는 `alternatives` 에 있다(Factory, P40). 예전 이름을 그대로 둔다.
+_transit_label = alternatives.transit_label
+_with_alternative = alternatives.attach_faster
 
 
 def resolve_route(
@@ -1841,7 +1796,7 @@ def resolve_route(
     받는다. 기존 응답의 좌표를 쓰므로 카카오 호출이 늘지 않는다.
 
     대중교통을 고른 경우에는 `alternative` 가 함께 올 수 있다 — 같은 응답에서
-    본 **더 빠른 후보**다([_with_alternative]). 도보·자전거·자동차는 후보 목록
+    본 **더 빠른 후보**다([alternatives.attach_faster]). 도보·자전거·자동차는 후보 목록
     없이 한 번만 조회하므로 비교할 대상이 없고 `alternative` 가 없다. 대안을
     얻으려고 `best_route` 를 덧붙이면 갱신 한 번에 호출이 1회에서 3회로 늘어
     쿼터가 세 배가 된다.
@@ -1882,7 +1837,7 @@ def resolve_route(
             if route_key in item["member_keys"]:
                 # 버스 번호만 다른 경로를 합친 후보라 대표 버스가 날마다 바뀔 수 있다. key 는
                 # 고른 그대로 돌려준다. 바꾸면 `route_choice_honored` 가 거짓이 된다.
-                found = item if item is fastest else _with_alternative(item, fastest)
+                found = item if item is fastest else alternatives.attach_faster(item, fastest)
                 return {**found, "key": route_key}, False
         # 카카오가 그 조합을 더 주지 않는다. 그때는 가장 빠른 대중교통으로 대체한다.
         # 대체한 것이 곧 최단이므로 붙일 대안이 없다 — 화면은 대체 사실을

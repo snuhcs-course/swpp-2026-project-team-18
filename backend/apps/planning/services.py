@@ -45,7 +45,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.events.geo import validate_route_distance
 from apps.events.models import Event
-from apps.routing import clients
+from apps.routing import alternatives, clients
 from apps.routing.models import BICYCLE, CAR, WALK, travel_kind, walk_factor_for
 
 from . import alarm_control, buffers, estimators, history, prep_observations
@@ -129,10 +129,7 @@ def _blank_fields(event: Event) -> dict:
         "route_distance_m": None,
         # 더 빠른 대안도 같은 이유로 비운다. 낡은 대안이 남으면 지도가 이미
         # 사라진 노선을 "지금 더 빠름" 으로 알린다.
-        "alt_route_key": "",
-        "alt_route_label": "",
-        "alt_faster_minutes": None,
-        "alt_route_path": [],
+        **alternatives.blank_plan_fields(),
     }
 
 
@@ -435,28 +432,8 @@ def _raw_minutes(route: dict) -> int | None:
     return minutes if minutes >= 0 else None
 
 
-def _alternative_fields(route: dict) -> dict:
-    """경로 응답의 `alternative` 를 계획 필드로 옮긴다.
-
-    `resolve_route` 가 **고른 경로와 다르고 실제로 더 빠를 때만** 붙이므로
-    여기서 다시 판단하지 않는다. 없으면 빈 값을 돌려주는 것이 중요하다 —
-    `defaults` 의 초기값을 덮어써야 이전 계산의 대안이 남지 않는다.
-    """
-    alt = route.get("alternative") or {}
-    faster = alt.get("faster_minutes")
-    if not alt.get("key") or not faster or faster <= 0:
-        return {
-            "alt_route_key": "",
-            "alt_route_label": "",
-            "alt_faster_minutes": None,
-            "alt_route_path": [],
-        }
-    return {
-        "alt_route_key": alt["key"][:120],
-        "alt_route_label": (alt.get("label") or "")[:120],
-        "alt_faster_minutes": faster,
-        "alt_route_path": alt.get("path") or [],
-    }
+# 경로 응답의 `alternative` → 계획 칸. 만드는 규칙은 `routing.alternatives.plan_fields` 에 있다.
+_alternative_fields = alternatives.plan_fields
 
 
 def _upsert(

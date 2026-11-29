@@ -39,7 +39,7 @@ from datetime import datetime, timedelta
 from django.core.cache import cache
 from django.utils import timezone
 
-from apps.routing import realtime
+from apps.routing import alternatives, realtime
 from apps.routing.models import walk_factor_for
 
 from . import estimators
@@ -131,18 +131,7 @@ def assess(event, route: dict, *, now: datetime | None = None) -> dict:
     now = now or timezone.now()
     walk_factor = walk_factor_for(event.user_id)
     chosen = dict(route)
-    alt = route.get("alternative") or {}
-    alternative = (
-        {
-            "key": alt["key"],
-            "label": alt.get("label") or "",
-            "mode": alt.get("mode") or "",
-            "minutes": alt["minutes"],
-            "segments": alt.get("segments") or [],
-        }
-        if alt.get("key") and alt.get("minutes") is not None
-        else None
-    )
+    alternative = alternatives.live_candidate(route)
 
     def arrive(item: dict, minutes: float, used: bool) -> Arrival:
         return _arrival(event, item, now=now, walk_factor=walk_factor, minutes=minutes,

@@ -33,7 +33,7 @@ from apps.observations.models import TripReroute, current_route_key
 from apps.planning import alarm_control, live_switch
 from apps.planning import services as planning_services
 from apps.planning.models import PlanRevision
-from apps.routing import clients, timing
+from apps.routing import alternatives, clients, timing
 
 from . import edits, recurrence, route_history, route_preference
 from .alarms import reset_alarm_overrides
@@ -1244,7 +1244,7 @@ class RouteLiveView(_UserScopedMixin, APIView):
 
     계획이 실제로 쓴 경로(`AlarmPlan.route_key`)를 **출발지만 현재 위치로 바꿔**
     `resolve_route` 에 넘긴다. 그러면 대중교통 후보 목록을 한 번 받고 그 안에서
-    최단 후보를 함께 얻는다([clients._with_alternative]). `alternative` 가 있으면
+    최단 후보를 함께 얻는다([alternatives.attach_faster]). `alternative` 가 있으면
     그것을, 없으면 다시 푼 선택 경로 자체를 `route` 로 내린다. 별도로
     `best_route` 를 부르면 1분마다 2~3회가 되어 하루 쿼터가 마른다.
 
@@ -1334,26 +1334,7 @@ class RouteLiveView(_UserScopedMixin, APIView):
         if degraded or not route:
             return Response({"route": None, "degraded": True, **_NO_SWITCH})
 
-        alt = route.get("alternative")
-        if alt:
-            faster_minutes = int(alt.get("faster_minutes") or 0)
-            live_route = {
-                "route_key": alt["key"],
-                "label": alt.get("label") or "",
-                "minutes": max(1, int(route["minutes"]) - faster_minutes),
-                "path": alt.get("path") or [],
-                "is_alternative": True,
-                "faster_minutes": faster_minutes,
-            }
-        else:
-            live_route = {
-                "route_key": route["key"],
-                "label": route.get("detail") or route.get("mode") or "",
-                "minutes": int(route["minutes"]),
-                "path": route.get("path") or [],
-                "is_alternative": False,
-                "faster_minutes": 0,
-            }
+        live_route = alternatives.live_route(route)
 
         live_switch.remember_routes(event.pk, route)
         return Response(
