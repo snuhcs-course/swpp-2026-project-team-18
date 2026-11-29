@@ -48,9 +48,9 @@ class PlanContext:
 
     event: Event
     trigger: str = ""
-    profile: object = None
+    profile: object = field(init=False)
     # 저장할 계획 칸. 계산 결과가 없는 값(`services._blank_fields`)에서 시작한다.
-    defaults: dict = field(default_factory=dict)
+    defaults: dict = field(init=False)
     destination: tuple | None = None
     origin: tuple | None = None
     route: dict | None = None
