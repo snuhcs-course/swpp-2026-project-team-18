@@ -28,6 +28,11 @@
     travel_over   실제 이동 − 계획 이동      출발·도착 관측이 둘 다 있을 때
     depart_late   실제 출발 − 계획 출발마감   출발 관측이 있을 때
     prep_over     실제 준비 합 − 계획 준비    그 아침의 블록 관측이 있을 때
+    wake_late     첫 끄기 − 울린 알람 시각    그 일정의 알람 울림·끄기 기록이 있을 때
+
+`wake_late` 를 주원인으로 고르는 순서는 `LatenessCause.primary` 에 있다(US-16, P29,
+docs/iter5/late-causes.md). 기상은 출발보다 앞 단계라 `depart_late` 안에 들어 있다. 그래서
+"늦게 일어난 것만으로 지각이 설명될 때" 만 기상을 고르고, 그렇지 않으면 예전 규칙을 그대로 쓴다.
 
 **측정하지 못한 원인을 0으로 두지 않는다.** 0으로 두면 "준비는 제때 했는데
 이동이 늦었다" 로 읽히는데, 사실은 준비를 측정하지 못한 것이다. 각 값은 측정
@@ -101,6 +106,13 @@ RESULT_UNOBSERVED = "unobserved"
 # 적용되면 "<경로 출처>+observed_route|observed_global" 이다(planning/services.py).
 PREP_SOURCE_OBSERVED = "observed"
 TRAVEL_SOURCE_OBSERVED_MARK = "+observed"
+
+
+# Partly AI-generated (Claude)
+# 늦은 기상(`wake_late`)을 원인으로 말하는 최소 분. 알람이 울리고 끄기까지 1~2분은 보통의
+# 깨는 시간이다. 그보다 짧은 지연을 "늦게 일어났어요" 로 말하면 사용자가 알람 탓을 하게
+# 된다. 미루기 한 번(몇 분)은 이 값을 넘는다.
+WAKE_LATE_MIN_MINUTES = 2.0
 
 
 # Partly AI-generated (Claude)
@@ -191,6 +203,8 @@ class LatenessCause:
     prep_over: float | None = None
     travel_over: float | None = None
     depart_late: float | None = None
+    #: 첫 끄기 − 울린 알람 시각(분). 미루기와 늦게 끈 것이 다 들어간다. 알람 기록이 없으면 None
+    wake_late: float | None = None
     #: 준비 단계가 있는 일정인가. False 면 `prep_over` 가 None 이어도 "측정 못 함"
     #: 이 아니다 — 집에서 출발하지 않는 일정은 준비가 **해당되지 않는다.** 이것을
     #: 측정 못 함으로 세면 전부 잰 지각도 `unknown` 이 되고, 화면이 숨긴 준비를
@@ -210,12 +224,54 @@ class LatenessCause:
         }
 
     @property
+    def wake_share(self) -> float | None:
+        """늦은 기상이 지각에 보탤 수 있었던 분. 알람 기록이 없으면 None.
+
+        출발 관측이 있으면 `depart_late` 를 넘지 않는다. 늦게 일어났어도 서둘러 제때
+        나섰다면(출발 지연 0 이하) 기상은 지각의 원인이 아니다. 출발 관측이 없으면 따라잡았는지
+        모르므로 `wake_late` 를 그대로 쓴다.
+        """
+        if self.wake_late is None:
+            return None
+        if self.depart_late is None:
+            return self.wake_late
+        return min(self.wake_late, self.depart_late)
+
+    @property
+    def wake_explains(self) -> bool:
+        """늦은 기상이 이 지각의 주원인인가(US-16, P29).
+
+        셋을 모두 만족해야 한다.
+
+        1. `wake_share` 가 [WAKE_LATE_MIN_MINUTES](2분) 이상이다.
+        2. `wake_share` 가 지각한 분(`late_minutes`) 이상이다 — 제때 일어났다면 그것만으로
+           정시였다. "지각을 설명할 만큼" 늦게 일어났다는 뜻이다.
+        3. `wake_share` 가 측정된 `prep_over`·`travel_over` 이상이다 — 준비나 이동이 더 크게
+           늘었으면 그쪽이 주원인이다(동률이면 기상. 앞 단계를 먼저 말한다).
+
+        `depart_late` 와는 견주지 않는다. 출발 지연은 기상 지연을 **포함하는** 값이라 둘을
+        견주면 기상은 늘 진다. 기상이 주원인이면 출발 지연 대신 기상을 말한다.
+        """
+        share = self.wake_share
+        if share is None or share < WAKE_LATE_MIN_MINUTES or share < self.late_minutes:
+            return False
+        rivals = [v for v in (self.prep_over, self.travel_over) if v is not None]
+        return all(share >= v for v in rivals)
+
+    @property
     def primary(self) -> str | None:
         """가장 큰 초과 요인. **측정된 것 중에서만** 고른다.
+
+        순서(docs/iter5/late-causes.md):
+
+        1. [wake_explains] 면 `wake_late`.
+        2. 아니면 `prep_over`·`travel_over`·`depart_late` 중 양수인 가장 큰 것(예전 규칙 그대로).
 
         초과가 하나도 없으면 None 이다. 그게 무슨 뜻인지는 [label] 이 가른다 —
         "측정을 못 했다" 와 "계획이 짧았다" 는 완전히 다른 결론이다.
         """
+        if self.wake_explains:
+            return "wake_late"
         positives = {k: v for k, v in self.measured.items() if v > 0}
         if not positives:
             return None
@@ -223,6 +279,12 @@ class LatenessCause:
 
     @property
     def unmeasured(self) -> list[str]:
+        """측정하지 못한 요인. **`wake_late` 는 넣지 않는다.**
+
+        알람 기록은 알람이 울린 아침에만, 그리고 기록을 올리는 앱 버전에서만 있다. 없다고
+        측정 실패로 세면 준비·출발·이동을 다 잰 지각도 `plan_too_tight` 에서 `unknown` 으로
+        바뀐다. 기상은 기록이 있을 때 원인을 더 구체적으로 말하는 데만 쓴다.
+        """
         pairs = [("prep_over", self.prep_over)] if self.prep_applies else []
         pairs += [("travel_over", self.travel_over), ("depart_late", self.depart_late)]
         return [name for name, value in pairs if value is None]
@@ -258,6 +320,7 @@ class LatenessCause:
             "prep_over": self.prep_over,
             "travel_over": self.travel_over,
             "depart_late": self.depart_late,
+            "wake_late": self.wake_late,
             "primary": self.primary,
             "label": self.label,
             "unmeasured": self.unmeasured,
@@ -449,20 +512,57 @@ def _block_minutes(user, event_ids: list[int]) -> dict[int, float]:
 
 
 # Partly AI-generated (Claude)
-def _measure(outcome: Outcome, block_minutes: dict[int, float]) -> dict[str, float | None]:
-    """계획 대비 실제 세 값. 잴 수 없으면 None 이다(0 이 아니다).
+def _wake_delays(user, event_ids: list[int]) -> dict[int, float]:
+    """일정별 늦은 기상(분) = 첫 끄기 − 울린 알람 시각. 기록이 없는 일정은 키가 없다(0 이 아니다).
+
+    - 울린 알람 = 그 일정의 **첫 울림**(`fired`). 시각은 그 행의 `alarm_at`(기기에 등록돼 있던
+      시각, 사용자가 직접 정한 알람이면 그 시각)이고, 없으면 울린 시각이다.
+    - 끄기 = 첫 울림 **뒤** 첫 `dismissed`. 미루기(`snoozed`)는 따로 더하지 않는다 — 미룬
+      시간은 이미 끄기가 늦어진 만큼에 들어 있다.
+    - 울림 없는 끄기(울리기 전에 미리 끔)·끄기 없는 울림(소리 자동 멈춤 등)은 깬 시각을 모르므로
+      뺀다. 주간 `wake_stats` 와 같은 기준이다.
+    """
+    if not event_ids:
+        return {}
+    rows = AlarmLog.objects.filter(
+        user=user,
+        event_id__in=event_ids,
+        kind__in=(AlarmLog.Kind.FIRED, AlarmLog.Kind.DISMISSED),
+    ).order_by("occurred_at", "id").values_list("event_id", "kind", "occurred_at", "alarm_at")
+
+    fired: dict[int, datetime] = {}
+    delays: dict[int, float] = {}
+    for event_id, kind, occurred_at, alarm_at in rows:
+        if kind == AlarmLog.Kind.FIRED:
+            fired.setdefault(event_id, alarm_at or occurred_at)
+        elif event_id in fired and event_id not in delays:
+            delays[event_id] = round((occurred_at - fired[event_id]).total_seconds() / 60, 1)
+    return delays
+
+
+# Partly AI-generated (Claude)
+def _measure(
+    outcome: Outcome,
+    block_minutes: dict[int, float],
+    wake_delays: dict[int, float] | None = None,
+) -> dict[str, float | None]:
+    """계획 대비 실제 네 값. 잴 수 없으면 None 이다(0 이 아니다).
 
     정의는 모듈 머리말의 표 그대로다. 준비가 해당되지 않는 일정
-    (`not_from_home`)은 블록 관측이 있어도 준비를 재지 않는다.
+    (`not_from_home`)은 블록 관측이 있어도 준비를 재지 않는다. 늦은 기상은 계획이 있는
+    일정만 잰다 — 계획이 없으면 다른 세 값도 없어 견줄 수 없다.
     """
     values: dict[str, float | None] = {
         "prep_over": None,
         "travel_over": None,
         "depart_late": None,
+        "wake_late": None,
     }
     plan = _ok_plan(outcome.event)
     if plan is None:
         return values
+
+    values["wake_late"] = (wake_delays or {}).get(outcome.event.pk)
 
     if (
         outcome.depart_at is not None
@@ -627,8 +727,10 @@ def lateness_causes(user, *, since: datetime | None = None) -> list[LatenessCaus
     if not outcomes:
         return []
 
-    blocks = _block_minutes(user, [o.event.pk for o in outcomes])
-    return [_cause(outcome, _measure(outcome, blocks)) for outcome in outcomes]
+    ids = [o.event.pk for o in outcomes]
+    blocks = _block_minutes(user, ids)
+    wakes = _wake_delays(user, ids)
+    return [_cause(outcome, _measure(outcome, blocks, wakes)) for outcome in outcomes]
 
 
 # ---------------------------------------------------------------------------
@@ -667,9 +769,11 @@ def weekly(user, *, anchor: date | None = None) -> dict:
     """
     start, end = week_bounds(anchor)
     outcomes = _week_outcomes(user, start, end)
-    blocks = _block_minutes(user, [o.event.pk for o in outcomes])
+    ids = [o.event.pk for o in outcomes]
+    blocks = _block_minutes(user, ids)
+    wakes = _wake_delays(user, ids)
     alarms = _alarm_flags(user) if outcomes else {}
-    measured = {o.event.pk: _measure(o, blocks) for o in outcomes}
+    measured = {o.event.pk: _measure(o, blocks, wakes) for o in outcomes}
 
     arrived = [o for o in outcomes if o.on_time is not None]
     on_time = [o for o in arrived if o.on_time]

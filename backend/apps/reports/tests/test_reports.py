@@ -795,6 +795,8 @@ class TestOutcomeRows:
             "prep_over": pytest.approx(6.0),
             "depart_late": pytest.approx(7.0),
             "travel_over": pytest.approx(13.0),
+            # 알람 기록이 없으면 늦은 기상은 재지 않았다(None). 0 이 아니다.
+            "wake_late": None,
         }
         assert row["cause"] == "travel_over"
         assert row["unmeasured"] == []

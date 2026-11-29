@@ -115,20 +115,26 @@ _BACKOFF_SECONDS = {
 WEEKDAY_CHARS = "월화수목금토일"
 
 # 원인 이름. 키는 서버 `LatenessCause.label` 이다.
+# `wake_late`(늦은 기상)는 US-16·P29 에서 더했다. 다른 원인과 같은 길(`late_causes`·`top_cause`·
+# `top_cause_mean_min`·`suggestion`)로만 들어가고 새 키는 만들지 않는다 — 키를 더하면 모든 주의
+# 해시가 바뀌어 저장된 문장을 전부 다시 만든다. 기상 지각이 없는 주의 입력은 그대로다.
+# (Partly AI-generated (Claude))
 CAUSE_NAMES = {
     "prep_over": "준비 초과",
     "travel_over": "이동 초과",
     "depart_late": "늦은 출발",
+    "wake_late": "늦은 기상",
     "plan_too_tight": "계획 여유 부족",
 }
 CAUSE_UNKNOWN = "원인 측정 못 함"
-# 측정된 원인의 동률을 가르는 순서.
-CAUSE_ORDER = ("travel_over", "depart_late", "prep_over", "plan_too_tight")
+# 측정된 원인의 동률을 가르는 순서. 늦은 기상은 늦은 출발 앞이다 — 출발 지연을 낳은 앞 단계다.
+CAUSE_ORDER = ("travel_over", "wake_late", "depart_late", "prep_over", "plan_too_tight")
 # 템플릿 2번 문장의 "… 때문이었고" 앞 말.
 CAUSE_REASONS = {
     "준비 초과": "준비가 길어진 것",
     "이동 초과": "이동이 계획보다 오래 걸린 것",
     "늦은 출발": "집에서 늦게 나선 것",
+    "늦은 기상": "알람을 늦게 끄고 일어난 것",
     "계획 여유 부족": "계획의 여유가 부족했던 것",
 }
 # 원인 이름 → 그 원인의 편차 키(평균을 낼 수 있는 것만).
@@ -136,6 +142,7 @@ CAUSE_DEVIATION_KEYS = {
     "준비 초과": "prep_over",
     "이동 초과": "travel_over",
     "늦은 출발": "depart_late",
+    "늦은 기상": "wake_late",
 }
 
 # 템플릿에서 예외가 나면 쓰는 문장. 수치를 말하지 않는다.
@@ -321,7 +328,7 @@ def _weekday_char(index) -> str | None:
 def _top_cause(late_rows: list[dict], names: list[str]) -> tuple[str | None, int | None, int | None]:
     """가장 많은 지각 원인. **측정된 원인 중에서만** 고른다.
 
-    동률이면 이동 초과 → 늦은 출발 → 준비 초과 → 계획 여유 부족 순이다. 측정된
+    동률이면 이동 초과 → 늦은 기상 → 늦은 출발 → 준비 초과 → 계획 여유 부족 순이다. 측정된
     원인이 없으면 "원인 측정 못 함" 이다. 평균은 그 원인으로 늦은 일정들의 그 값
     평균이고, 계획 여유 부족·측정 못 함은 평균이 없다.
     """
@@ -372,6 +379,9 @@ def _suggestion(facts: dict) -> str:
         if mean is not None and mean >= 1:
             return f"다음 주에는 지금보다 {mean}분 먼저 문을 나서 보세요."
         return "다음 주에는 알람이 정한 출발 시각을 지켜 주세요."
+    if late > 0 and top == "늦은 기상":
+        # 앱 원인 카드(`ReportMapping`, wake_late)의 안내와 같은 뜻이다.
+        return "알람을 미루는 횟수를 줄이거나 알람 시각을 앞당겨 보세요."
     if late > 0 and top == "준비 초과":
         return "오래 걸린 준비 항목의 시간 범위를 루틴에서 늘려 두면 알람이 그만큼 앞당겨져요."
     if late > 0 and top == "이동 초과":
