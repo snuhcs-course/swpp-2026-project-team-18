@@ -15,6 +15,9 @@ on:
     paths:
       - '.github/workflows/train-models.yml'
       - 'backend/apps/prediction/**'
+      - 'backend/apps/observations/closing.py'
+      - 'backend/apps/observations/selection.py'
+      - 'backend/apps/observations/management/**'
       - 'backend/apps/planning/history.py'
       - 'backend/apps/planning/estimators.py'
       - 'backend/apps/planning/prep_observations.py'
@@ -31,6 +34,9 @@ on:
     paths:
       - '.github/workflows/train-models.yml'
       - 'backend/apps/prediction/**'
+      - 'backend/apps/observations/closing.py'
+      - 'backend/apps/observations/selection.py'
+      - 'backend/apps/observations/management/**'
       - 'backend/apps/planning/history.py'
       - 'backend/apps/planning/estimators.py'
       - 'backend/apps/planning/prep_observations.py'
@@ -68,7 +74,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements/*.txt
       - run: pip install -r requirements/dev.txt
-      - run: python -m pytest apps/prediction apps/planning/tests/test_plan_revision.py apps/planning/tests/test_estimators.py apps/planning/tests/test_gps_prep.py apps/planning/tests/test_refresh.py apps/planning/tests/test_buffers.py -q
+      - run: python -m pytest apps/prediction apps/observations/tests/test_close_open_trips.py apps/planning/tests/test_plan_revision.py apps/planning/tests/test_estimators.py apps/planning/tests/test_gps_prep.py apps/planning/tests/test_refresh.py apps/planning/tests/test_buffers.py -q
 
   train:
     name: Train from production observations
@@ -95,7 +101,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements/*.txt
       - run: pip install -r requirements/prod.txt
-      - name: Run the training command
+      - name: Close open trips and run the training command
         shell: bash
         run: |
           if [[ -z "$DATABASE_URL" ]]; then
@@ -105,7 +111,14 @@ jobs:
           # 스키마 배포는 웹서비스의 migrate가 담당한다. 배치는 누락 시 멈춘다.
           python manage.py migrate --check
           args=(--users --verbosity 0)
+          close_args=()
           if [[ "$TRAINING_MODE" == "dry-run" ]]; then
             args+=(--dry-run)
+            close_args+=(--dry-run)
+          fi
+          # 열린 채 남은 이동을 도착 미확인으로 닫는다(iter5 P26). 도착을 만들지 않는다.
+          # 실패해도 학습은 돈다. 다음 밤에 같은 일정을 다시 본다(멱등).
+          if ! python manage.py close_open_trips "${close_args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"; then
+            echo "::warning::close_open_trips failed; training continues."
           fi
           python manage.py train_models "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
