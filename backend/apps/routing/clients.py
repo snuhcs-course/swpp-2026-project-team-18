@@ -104,6 +104,23 @@ CANDIDATE_LIMITS = {"car": 4, "transit": 7, "walk": 1, "bicycle": 1}
 TRANSIT_SLOW_MAX_RATIO = 1.5
 TRANSIT_SLOW_MAX_EXTRA_SECONDS = 20 * 60
 
+# Partly AI-generated (Claude)
+# 요금을 보는 대중교통 순서(P16). 가장 빠른 경로보다 [TRANSIT_FARE_LEAD_MAX_EXTRA_SECONDS] 안으로 더
+# 걸리면서 요금이 [TRANSIT_FARE_LEAD_MIN_SAVING_WON] 이상 싼 경로가 있으면, 그 경로를 대중교통 맨 앞에
+# 두고 기본 선택으로 한다([_fare_lead], [recommended_candidate]). 가장 빠른 경로는 빼지 않고 바로 뒤에
+# 둔다. UAT 2차(2026-11-23) "요금도 봐야 한다 — 서울대입구에서 220동 가는데 3500 버스를 추천했다":
+# 몇 분 빠르다고 요금이 훨씬 비싼 버스가 첫 카드이자 기본 선택이었다.
+#
+# 500원은 일반 버스 요금(1,500원)의 3분의 1이다. 거리 추가요금(5km 마다 100원 안팎)이나 지하철과 버스,
+# 마을버스와 지선의 차이(50~300원)는 넘지 않고, 광역·좌석·심야버스와 일반 버스의 차이(1,000원 이상)는
+# 넘는다. 5분은 "몇 분" 이다. 그보다 더 걸리면 빠른 쪽을 고르는 것이 맞다고 본다.
+TRANSIT_FARE_LEAD_MAX_EXTRA_SECONDS = 5 * 60
+TRANSIT_FARE_LEAD_MIN_SAVING_WON = 500
+# 앞세운 경로의 첫 배지. 바로 뒤 "최단 시간" 카드와 비교해 읽힌다.
+TRANSIT_FARE_LEAD_BADGE = "{won:,}원 절약"
+# 요금이 0 인 수단. 기본 선택에서 앞세운 대중교통보다 빠르면 그쪽이 낫다(더 빠르고 더 싸다).
+FREE_KINDS = frozenset({"walk", "bicycle"})
+
 # 대중교통 배지 상한. 경로 카드 한 줄에 들어가야 한다.
 TRANSIT_MAX_BADGES = 3
 # 지하철로만 가는 경로의 배지(BE-BADGE, Figma 경로 선택 시안).
@@ -1199,6 +1216,50 @@ def _transit_lines(item: dict) -> set[str]:
     return {line for key in keys for line in key.removeprefix("transit:").split(">")}
 
 
+def _fare_lead(fastest: dict, items: list[dict], durations: dict[str, float]) -> dict | None:
+    """가장 빠른 경로 대신 맨 앞에 둘 싼 경로(P16). 없으면 None. (Partly AI-generated (Claude))
+
+    [TRANSIT_FARE_LEAD_MAX_EXTRA_SECONDS] 안으로 더 걸리고 [TRANSIT_FARE_LEAD_MIN_SAVING_WON] 이상
+    싼 경로 중 가장 빠른 것(같으면 싼 것)이다. 시간은 반올림 전 초로 잰다. 요금을 모르는 경로는
+    비교하지 않는다 — 모르는 요금을 싸다고도, 비싸다고도 할 수 없다.
+    """
+    fare = fastest.get("fare")
+    if fare is None:
+        return None
+    base = durations[fastest["key"]]
+    cheaper = [
+        c for c in items
+        if c["key"] != fastest["key"]
+        and c.get("fare") is not None
+        and fare - c["fare"] >= TRANSIT_FARE_LEAD_MIN_SAVING_WON
+        and durations[c["key"]] - base <= TRANSIT_FARE_LEAD_MAX_EXTRA_SECONDS
+    ]
+    if not cheaper:
+        return None
+    return min(cheaper, key=lambda c: (durations[c["key"]], c["fare"], c["key"]))
+
+
+def recommended_candidate(candidates: list[dict], rank=None) -> dict | None:
+    """기본으로 고를 후보. 사용자 기록(BE-PREF `preferred_key`)이 없을 때 쓴다. (Partly AI-generated (Claude))
+
+    가장 빠른 후보다(`rank`, 기본은 `fastest_key` 와 같은 분·환승 순위). 다만 그것이 대중교통이고
+    요금 규칙이 앞세운 경로(`fare_saving`, [_fare_lead])가 있으면 그 경로다 — 몇 분 빠르다고 훨씬 비싼
+    버스를 기본으로 두지 않는다. 앞세운 경로보다 빠르거나 같은 도보·자전거([FREE_KINDS])가 있으면
+    그쪽이다(더 빠르고 더 싸다). 동률이면 앞세운 경로다.
+
+    경로 후보 응답의 `recommended_key`, 고른 수단의 기본 후보(`route_preference`), 경로를 고르지
+    않은 일정의 알람 경로(`best_route`)가 모두 이 규칙이다.
+    """
+    if not candidates:
+        return None
+    rank = rank or (lambda c: (c["minutes"], c.get("transfers", 0)))
+    fastest = min(candidates, key=rank)
+    lead = next((c for c in candidates if c.get("fare_saving")), None)
+    if lead is None or fastest.get("kind") != "transit":
+        return fastest
+    return min([lead, *(c for c in candidates if c.get("kind") in FREE_KINDS)], key=rank)
+
+
 def _transit_candidates(
     start_lat: float,
     start_lng: float,
@@ -1216,6 +1277,8 @@ def _transit_candidates(
     고르는 순서(이미 담긴 경로는 건너뛴다):
 
       1. 가장 빠른 것
+         (요금 규칙 P16: 그보다 5분 안으로 더 걸리고 500원 이상 싼 것이 있으면 그것도 함께 담고
+         목록 맨 앞에 둔다 — [_fare_lead], [TRANSIT_FARE_LEAD_MAX_EXTRA_SECONDS])
       2. 환승이 가장 적은 것
       3. 걷는 시간이 가장 짧은 것 — 짐이 많거나 비 오는 날
       4. 지하철만 타는 것 중 가장 빠른 것
@@ -1263,7 +1326,12 @@ def _transit_candidates(
     )
     quick = [c for c in pool if durations[c["key"]] < cutoff]
 
-    take(best(pool))
+    first = best(pool)
+    # 요금 규칙(P16)이 앞세울 경로는 가장 빠른 것 바로 다음에 담는다. 뒤 기준들이 칸을 다 채워도
+    # 빠지지 않아야 맨 앞에 둘 수 있다.
+    lead = _fare_lead(first, quick, durations)
+    take(first)
+    take(lead)
     take(best(pool, lambda c: c["transfers"]))
     take(best(quick, lambda c: walks[c["key"]]))
     take(best([c for c in quick if _ride_kinds(c) == {"subway"}]))
@@ -1301,6 +1369,15 @@ def _transit_candidates(
     cheapest_fare = min((c["fare"] for c in picked if c["fare"] is not None), default=None)
     for item in picked:
         badges = []
+        if item is lead:
+            # Partly AI-generated (Claude) — P16. 맨 앞에 둔 이유가 첫 배지이자 `reason` 이다.
+            saving = first["fare"] - lead["fare"]
+            lead["fare_saving"] = {
+                "compared_key": first["key"],
+                "won": saving,
+                "extra_minutes": max(0, lead["minutes"] - first["minutes"]),
+            }
+            badges.append(TRANSIT_FARE_LEAD_BADGE.format(won=saving))
         if durations[item["key"]] == fastest_seconds:
             badges.append("최단 시간")
         if item["fare"] is not None and item["fare"] == cheapest_fare:
@@ -1321,6 +1398,8 @@ def _transit_candidates(
         item["badges"] = badges[:TRANSIT_MAX_BADGES]
         item["reason"] = item["badges"][0] if item["badges"] else ""
 
+    if lead is not None:
+        picked.insert(0, picked.pop(next(i for i, c in enumerate(picked) if c is lead)))
     return picked, False
 
 
@@ -1554,8 +1633,9 @@ def route_candidates(
     if not candidates:
         return [], True
 
-    # 빠른 순. 같으면 환승 적은 순.
+    # 빠른 순. 같으면 환승 적은 순. 요금 규칙(P16)이 앞세운 대중교통만 대중교통 맨 앞 자리로 옮긴다.
     candidates.sort(key=lambda c: (c["minutes"], c["transfers"]))
+    _lead_first(candidates)
 
     # 대중교통 배지는 같은 수단 내 비교 결과를 유지한다. 다른 수단의 기존
     # reason 라벨만 전체 목록 기준으로 매긴다.
@@ -1580,6 +1660,16 @@ def route_candidates(
 
     enrich_candidates(candidates)
     return _with_preview_paths(candidates), transit_degraded and not transit
+
+
+def _lead_first(candidates: list[dict]) -> None:
+    """요금 규칙이 앞세운 대중교통(`fare_saving`)을 첫 대중교통 자리로 옮긴다. 다른 수단의 순서는
+    그대로다. 앱은 수단 안에서 서버 순서를 지킨다. (Partly AI-generated (Claude))"""
+    at = next((i for i, c in enumerate(candidates) if c.get("fare_saving")), None)
+    if at is None:
+        return
+    first = next(i for i, c in enumerate(candidates) if c["kind"] == "transit")
+    candidates.insert(first, candidates.pop(at))
 
 
 def _with_preview_paths(candidates: list[dict]) -> list[dict]:
@@ -1741,7 +1831,9 @@ def best_route(
 ) -> tuple[dict | None, bool]:
     """도보와 대중교통 중 빠른 쪽을 고른다.
 
-    사용자가 경로를 고르지 않았을 때의 기본값이다.
+    사용자가 경로를 고르지 않았을 때의 기본값이다. 경로 선택 화면의 기본(`recommended_key`)과 같은
+    규칙이다 — 몇 분 빠르지만 훨씬 비싼 대중교통 대신 요금 규칙(P16)이 앞세운 경로를 고른다
+    ([recommended_candidate]). 그 경로는 더 느리므로 알람은 늦어지지 않고 그만큼 이르다.
 
     짧은 거리에서는 대중교통이 대기·환승 때문에 오히려 느리다. 둘을 모두
     조회해 비교하면 정확하지만 쿼터를 두 배로 쓴다. 그래서 먼저 도보를 보고,
@@ -1773,4 +1865,5 @@ def best_route(
     if not pool:
         return None, True
 
-    return min(pool, key=lambda c: c["minutes"]), False
+    # 순위는 전처럼 분만 본다(같으면 먼저 담긴 대중교통).
+    return recommended_candidate(pool, rank=lambda c: c["minutes"]), False

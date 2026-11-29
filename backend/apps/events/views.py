@@ -1078,6 +1078,12 @@ class RouteCandidateView(APIView):
     (`same_mode_fallback`)다. 기록이 없거나 그 수단의 후보가 없으면 모두 null 이다(`route_preference`).
     (Partly AI-generated (Claude))
 
+    **요금(P16)** — `recommended_key` 는 기록이 없을 때의 기본 선택이다. 보통 `fastest_key` 와 같고,
+    가장 빠른 것이 대중교통인데 그보다 5분 안으로 느리고 500원 이상 싼 대중교통이 있으면 그 경로다
+    (`clients.recommended_candidate`). 그 후보는 대중교통 목록 맨 앞에 오고 `fare_saving` 을 단다.
+    앱은 `preferred_key` → `recommended_key` → `fastest_key` 순으로 고르면 된다
+    (docs/iter5/route-fare-and-car.md).
+
     **시각(BE-11)** — `arrive_by`(ISO 8601, 선택)를 주면 후보마다 `depart_at` · `arrive_at`, 구간마다
     `start_at` · `end_at` 을 붙인다. 그 시각에 다니는 경로만 고르지는 않는다(카카오가 시각을 받지
     않는다, `routing.timing`).
@@ -1170,6 +1176,7 @@ class RouteCandidateView(APIView):
             results.append(item)
         # 기존 results와 같은 분·환승 순위와 안정적인 동률 순서를 쓴다.
         fastest = min(results, key=lambda item: (item["minutes"], item["transfers"]), default=None)
+        recommended = clients.recommended_candidate(results)
         return Response(
             {
                 "origin": origin,
@@ -1177,6 +1184,7 @@ class RouteCandidateView(APIView):
                 "degraded": degraded,
                 **groups,
                 "fastest_key": fastest["key"] if fastest else None,
+                "recommended_key": recommended["key"] if recommended else None,
                 **route_preference.preferred_route(
                     request.user, dest_lat, dest_lng, results,
                     origin_lat=origin["lat"], origin_lng=origin["lng"],

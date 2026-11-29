@@ -24,6 +24,9 @@
    곳도 도보 탭이 열린다.
 3. 고른 수단이 이번 후보에 없으면 기본 선택을 주지 않는다. 앱은 `fastest_key` 를 쓴다.
 
+"그 수단의 가장 빠른 후보" 는 대중교통이면 요금 규칙(P16)을 따른다 — 몇 분 빠르지만 500원 이상
+비싼 경로 대신 앞세운 경로다(`routing.clients.recommended_candidate`). 1의 같은 경로는 그대로 이긴다.
+
 "선택" 은 `route_key` 가 있는 일정이다(경로 선택 화면에서 고른 것). 반복 일정은 회차가
 매일 새로 만들어지므로 규칙 하나를 한 번으로 센다. 그 시각은 첫 회차를 만든 시각이다.
 """
@@ -40,7 +43,7 @@ from django.db.models import Min, Q
 from django.utils import timezone
 
 from apps.common.geo import distance_meters
-from apps.routing.clients import CANDIDATE_LIMITS
+from apps.routing.clients import CANDIDATE_LIMITS, recommended_candidate
 
 from . import route_history
 from .models import Event, EventRecurrence
@@ -241,10 +244,12 @@ def _goes_to(choice: Choice, profile, dest_lat: float, dest_lng: float) -> bool:
 
 
 def _fastest(candidates: list[dict] | None) -> dict | None:
-    # 전체 최단(`fastest_key`)과 같은 분·환승 순위다.
+    # 전체 최단(`fastest_key`)과 같은 분·환승 순위다. 대중교통은 요금 규칙(P16)이 앞세운 경로가
+    # 먼저다(`recommended_key` 와 같다). 같은 경로 기록(`same_route`)은 이 규칙보다 앞선다.
+    # (Partly AI-generated (Claude))
     if not candidates:
         return None
-    return min(candidates, key=lambda c: (c["minutes"], c.get("transfers", 0)))
+    return recommended_candidate(candidates)
 
 
 def _result(key: str, mode: str, basis: str, match: str | None) -> dict:

@@ -200,6 +200,34 @@ class TestPreferredRoute:
             "preferred_match": None,
         }
 
+    # Partly AI-generated (Claude) — P16. 수단만 정해지면 그 수단의 기본 후보는 요금 규칙을 따른다.
+    FARE = [
+        {"key": "car", "kind": "car", "minutes": 12, "transfers": 0},
+        {"key": "transit:3500", "kind": "transit", "minutes": 15, "transfers": 0},
+        {"key": "transit:5511", "kind": "transit", "minutes": 18, "transfers": 0,
+         "fare_saving": {"compared_key": "transit:3500", "won": 1300, "extra_minutes": 3}},
+    ]
+
+    def test_mode_preference_takes_the_fare_lead_not_the_pricier_fastest(self, user, campus, cafe):
+        chose(user, cafe, "transit:2호선", 1)
+
+        result = prefer(user, (37.50, 127.00), self.FARE)
+        assert (result["preferred_key"], result["preferred_basis"]) == ("transit:5511", pref.RECENT_MODE)
+
+        # 같은 목적지인데 그 경로가 없을 때(`same_mode_fallback`)도 같다.
+        chose(user, campus, "transit:6512", 2)
+        result = prefer(user, CAMPUS, self.FARE)
+        assert (result["preferred_key"], result["preferred_match"]) == (
+            "transit:5511", pref.SAME_MODE_FALLBACK,
+        )
+
+    def test_the_route_actually_taken_still_wins_over_the_fare_rule(self, user, campus):
+        """지난번에 3500 을 탔으면 3500 이다(BE-PREF). 요금 규칙은 기록이 없을 때의 기본값이다."""
+        chose(user, campus, "transit:3500", 1)
+
+        result = prefer(user, CAMPUS, self.FARE)
+        assert (result["preferred_key"], result["preferred_match"]) == ("transit:3500", pref.SAME_ROUTE)
+
     def test_tie_goes_to_the_more_recent_mode(self, user, campus, cafe):
         chose(user, campus, "transit:2호선", 1)
         chose(user, cafe, "car", 2)
