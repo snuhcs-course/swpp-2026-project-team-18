@@ -20,6 +20,18 @@ data class MorningSession(
     /** 계획 준비 시간(분). 진행률 표시에 쓴다 */
     val plannedPrepMinutes: Int?,
     val blocks: List<MorningBlock>,
+    // Partly AI-generated (Claude) — AT-20. 아래는 모두 nullable 이다: 예전 기록 JSON 에는 키가 없고 Gson 은 null 로 남긴다.
+    /** 일정 시작 시각. 확률 표를 읽는 기준이다([MorningLateRisk]). 이 필드 전에 시작한 기록에는 없다 */
+    val eventStartMillis: Long? = null,
+    /**
+     * 서버의 1분 단위 확률 표(`probability_table.whole`). 기록을 시작한 뒤 한 번 받아 함께 둔다 — 화장실에서
+     * 네트워크 없이도 다시 읽을 수 있어야 한다. 못 받았으면 null 이고, 그때는 확률을 보이지 않는다.
+     */
+    val probabilityByMinutesBefore: List<Int>? = null,
+    /** 늦음 알림을 보낸 블록. 블록마다 한 번만 알린다 */
+    val lateWarnedBlockId: Long? = null,
+    /** 그 알림의 밀린 분. 다음 블록에서는 이보다 더 밀려야 다시 알린다. 경고선 아래로 돌아오면 null */
+    val lateWarnedBehindMinutes: Int? = null,
 ) {
     val done: List<MorningBlock> get() = blocks.filter { it.doneAtMillis != null }
 

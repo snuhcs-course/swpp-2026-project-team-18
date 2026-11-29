@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.swpp.wakeup.alarm.AlarmLogQueue
 import com.swpp.wakeup.alarm.AlarmScheduler
+import com.swpp.wakeup.alarm.MorningLateWarning
 import android.os.Build
 import com.swpp.wakeup.BuildConfig
 import com.swpp.wakeup.background.JitWork
@@ -271,6 +272,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      */
     private val _morning = MutableStateFlow(morningStore.current())
     val morning: StateFlow<MorningSession?> = _morning.asStateFlow()
+
+    /**
+     * 확률 표를 받으러 간 아침 기록(일정 · 시작 시각). 기록마다 한 번만 부른다(AT-20). 위 [morningStore] 와 같은 이유로
+     * [init] 보다 위에 있어야 한다 — init 의 reloadMorning() 이 이것을 읽는다. (Partly AI-generated (Claude))
+     */
+    private val morningTableRequested = mutableSetOf<Pair<Long, Long>>()
+
+    /** 알람 시각 시트가 쓰는 확률 표 조회(`GET /api/events/{id}/risk-options`). 아침 기록도 같은 것을 쓴다 */
+    private val morningRiskOptions = dependencies.alarmDecisions
 
     /** 현재 위치 조회에 쓴다. [AndroidViewModel] 이라 누수 걱정이 없다. */
     private val appContext: android.content.Context = application.applicationContext
@@ -2392,6 +2402,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val session = morningStore.current()
         _morning.value = session
         _state.update { it.copy(morningBlocksLeft = session?.remaining?.size) }
+        if (session != null) {
+            refreshMorningWarning()
+            requestMorningTable(session)
+        }
         if (session == null) {
             navigation.update {
                 if (it.current == AppRoute.MorningProgress) {
@@ -2440,9 +2454,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * `slack_coef` 학습의 상관이 뒤집힌다.
      */
     fun markBlockDone(blockId: Long) {
-        val session = _morning.value ?: return
+        val shown = _morning.value ?: return
         // 서비스가 방금 기록을 닫았을 수 있다. 메모리 사본으로 저장하면 닫힌 기록이 되살아난다.
-        if (morningStore.current()?.eventId != session.eventId) {
+        // 디스크 사본으로 고친다 — 늦음 점검(AT-20)이 화면 밖에서 알림 기록을 적었을 수 있다.
+        val session = morningStore.current()?.takeIf { it.eventId == shown.eventId } ?: run {
             Log.i(TAG, "아침 기록이 이미 닫혔다. 누른 것을 무시한다")
             reloadMorning()
             return
@@ -2458,6 +2473,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         morningStore.save(next)
         _morning.value = next
         _state.update { it.copy(morningBlocksLeft = next.remaining.size) }
+        // 늦게 끝났으면 확률을 다시 읽고 경고선을 넘었으면 알린다. 다음 점검 시각도 다시 건다(AT-20).
+        refreshMorningWarning()
 
         blockQueue.enqueue(
             BlockObservationInput(
@@ -2486,8 +2503,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * 즉 되돌린 뒤 고쳐 마친 값은 반영되지 않는다. 그 한계를 화면이 적는다.
      */
     fun undoLastBlock() {
-        val session = _morning.value ?: return
-        if (morningStore.current()?.eventId != session.eventId) {
+        val shown = _morning.value ?: return
+        val session = morningStore.current()?.takeIf { it.eventId == shown.eventId } ?: run {
             reloadMorning()
             return
         }
@@ -2495,6 +2512,49 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         morningStore.save(next)
         _morning.value = next
         _state.update { it.copy(morningBlocksLeft = next.remaining.size) }
+        refreshMorningWarning()
+    }
+
+    // Partly AI-generated (Claude) — AT-20
+    /** 늦음 경고를 지금 상태로 맞춘다(알림 · 점검). 알림 기록을 고쳤으면 화면 사본도 바꾼다 */
+    private fun refreshMorningWarning() {
+        val refreshed = MorningLateWarning.refresh(appContext, morningStore) ?: return
+        if (_morning.value?.eventId == refreshed.eventId) _morning.value = refreshed
+    }
+
+    // Partly AI-generated (Claude) — AT-20
+    /**
+     * 기록에 확률 표가 없으면 한 번 받아 함께 저장한다. 기기에 따로 캐시된 표는 없다 — 알람 시각 시트가 같은 일정의
+     * 표를 들고 있으면 그것을 쓰고, 아니면 시트와 같은 조회를 한 번 부른다. 못 받으면 그대로 둔다(화면은 밀린 분만 보인다).
+     */
+    private fun requestMorningTable(session: MorningSession) {
+        if (session.probabilityByMinutesBefore != null || session.eventStartMillis == null) return
+        if (!morningTableRequested.add(session.eventId to session.startedAtMillis)) return
+        val sheet = alarmDecisionViewModel.state.value
+        val held = sheet.options?.takeIf { sheet.eventId == session.eventId }?.probabilityByMinutesBefore
+        if (held != null) {
+            attachMorningTable(session, held)
+            return
+        }
+        viewModelScope.launch {
+            val result = morningRiskOptions.options(session.eventId)
+            val table = (result as? EventRepository.Result.Success)?.data?.probabilityByMinutesBefore
+            if (table == null) {
+                Log.i(TAG, "아침 기록의 확률 표를 받지 못했다(일정 ${session.eventId}). 밀린 분만 보인다")
+                return@launch
+            }
+            attachMorningTable(session, table)
+        }
+    }
+
+    private fun attachMorningTable(session: MorningSession, table: List<Int>) {
+        val stored = morningStore.current() ?: return
+        // 그새 기록이 닫혔거나 다른 아침이면 붙이지 않는다 — 닫힌 기록이 되살아난다.
+        if (stored.eventId != session.eventId || stored.startedAtMillis != session.startedAtMillis) return
+        val next = stored.copy(probabilityByMinutesBefore = table)
+        morningStore.save(next)
+        _morning.value = next
+        refreshMorningWarning()
     }
 
     /** 기록을 끝낸다. 남은 블록은 기록하지 않는다 — 안 한 것과 같다. */

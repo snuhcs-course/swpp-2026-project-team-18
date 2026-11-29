@@ -38,6 +38,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swpp.wakeup.domain.model.MorningBlock
+import com.swpp.wakeup.domain.model.MorningLateRisk
 import com.swpp.wakeup.domain.model.MorningSession
 import com.swpp.wakeup.ui.common.JitCard
 import com.swpp.wakeup.ui.common.JitChip
@@ -126,6 +127,7 @@ fun MorningProgressScreen(
         }
 
         SlackCard(session, nowMillis)
+        LateRiskCard(session, nowMillis)
         ProgressCard(session, nowMillis)
 
         session.blocks.forEach { block ->
@@ -311,6 +313,39 @@ private fun SlackCard(session: MorningSession, nowMillis: Long) {
             color = JitColor.TextSecondary,
             fontSize = 12.sp,
         )
+    }
+}
+
+// Partly AI-generated (Claude) — AT-20
+/**
+ * 준비가 계획보다 밀렸을 때만 보이는 카드. 밀린 분과, 서버 표가 있으면 다시 읽은 정시 도착 확률을 보인다.
+ * 규칙과 경고선은 [MorningLateRisk] 에 있다. 표가 없으면 확률 줄을 비운다 — 숫자를 지어내지 않는다.
+ */
+@Composable
+private fun LateRiskCard(session: MorningSession, nowMillis: Long) {
+    if (session.isComplete) return
+    val risk = MorningLateRisk.assess(session, nowMillis)
+    val headline = MorningLateRisk.headline(risk) ?: return
+    val detail = MorningLateRisk.probabilityLine(risk)
+    JitCard(
+        modifier = Modifier.testTag("morning_late"),
+        padding = 14.dp,
+        gap = 6.dp,
+        accented = risk.pastThreshold,
+    ) {
+        JitDotLabel(
+            text = headline,
+            dotColor = if (risk.pastThreshold) JitColor.Red else JitColor.Amber,
+            fontSize = 13,
+            dotSize = 8.dp,
+        )
+        if (detail != null) {
+            Text(
+                text = detail,
+                color = if (risk.pastThreshold) JitColor.TextPrimary else JitColor.TextSecondary,
+                fontSize = 12.sp,
+            )
+        }
     }
 }
 

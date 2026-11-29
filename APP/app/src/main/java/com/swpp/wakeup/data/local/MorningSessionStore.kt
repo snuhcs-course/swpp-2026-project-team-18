@@ -92,6 +92,8 @@ class MorningSessionStore(context: Context) {
             startedAtMillis = nowMillis,
             departByMillis = schedule.departByMillis,
             plannedPrepMinutes = schedule.prepMinutes,
+            // 늦음 경고가 확률 표를 읽는 기준(AT-20)
+            eventStartMillis = schedule.startAtMillis,
             blocks = schedule.prepBlocks.map {
                 MorningBlock(
                     blockId = it.blockId,
@@ -111,9 +113,16 @@ class MorningSessionStore(context: Context) {
         prefs.stampOwner(appContext)
     }
 
-    /** 기록만 지운다. 소유자 표시는 남겨 둔다. */
+    /**
+     * 기록만 지운다. 소유자 표시는 남겨 둔다.
+     *
+     * 늦음 알림과 그 점검도 여기서 치운다(AT-20). 기록이 끝나는 길(끝내기 · 출발/도착 · "안 감" · 오래된 기록)이
+     * 모두 여기를 지난다 — 부르는 쪽마다 따로 치우면 한 곳을 빠뜨렸을 때 끝난 아침의 경고가 남는다.
+     */
     fun clear() {
         prefs.edit { remove(KEY_SESSION) }
+        runCatching { com.swpp.wakeup.alarm.MorningLateWarning.cancel(appContext) }
+            .onFailure { Log.w(TAG, "늦음 알림을 치우지 못했다", it) }
     }
 
     // Partly AI-generated (Claude)
@@ -133,6 +142,8 @@ class MorningSessionStore(context: Context) {
     /** 소유자 표시까지 전부 지운다. **로그아웃·계정 전환에서 부른다.** */
     fun wipe() {
         prefs.edit { clear() }
+        runCatching { com.swpp.wakeup.alarm.MorningLateWarning.cancel(appContext) }
+            .onFailure { Log.w(TAG, "늦음 알림을 치우지 못했다", it) }
     }
 
     private companion object {

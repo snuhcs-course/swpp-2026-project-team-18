@@ -203,6 +203,13 @@
             android:exported="false" />
 
         <!--
+          아침 준비가 밀려 경고선을 넘는 순간 한 번 깨어난다(AT-20). exported=false — 우리 알람에서만 온다.
+        -->
+        <receiver
+            android:name=".alarm.MorningLateCheckReceiver"
+            android:exported="false" />
+
+        <!--
           추적이 죽었으면 앱을 열지 않고 다시 띄우는 10분 점검(11-17). exported=false — 우리 알람에서만 온다.
         -->
         <receiver

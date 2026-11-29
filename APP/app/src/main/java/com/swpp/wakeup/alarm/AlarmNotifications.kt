@@ -48,6 +48,17 @@ object AlarmNotifications {
     private const val NOTIFICATION_PROPOSAL_BASE = 5_000
     private const val REQUEST_PROPOSAL_OPEN = 3_005
 
+    // Partly AI-generated (Claude) — AT-20
+    /**
+     * 아침 준비가 밀렸다는 알림 채널. 사용자는 대개 화면 앞에 없다(씻는 중) — 소리 · 진동이 있는 헤드업이라
+     * IMPORTANCE_HIGH 다. 블록마다 한 번까지만 뜬다([com.swpp.wakeup.domain.model.MorningLateRisk]).
+     */
+    const val CHANNEL_MORNING = "jit.morning"
+
+    /** 준비가 밀렸다는 알림 id. 기록은 한 번에 하나라 한 장을 고쳐 쓴다 */
+    const val NOTIFICATION_MORNING_LATE = 1006
+    private const val REQUEST_MORNING_OPEN = 3_006
+
     /** 알람 알림 id. 한 번에 하나만 울리므로 고정값을 쓴다. */
     const val NOTIFICATION_ALARM = 1001
 
@@ -142,6 +153,17 @@ object AlarmNotifications {
 
         manager.createNotificationChannel(
             NotificationChannel(
+                CHANNEL_MORNING,
+                "준비 지연",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "아침 준비가 계획보다 밀려 정시에 닿기 어려워지면 알려 드려요"
+                enableVibration(true)
+            }
+        )
+
+        manager.createNotificationChannel(
+            NotificationChannel(
                 CHANNEL_PROPOSAL,
                 "알람 바꾸기 제안",
                 NotificationManager.IMPORTANCE_HIGH,
@@ -185,6 +207,42 @@ object AlarmNotifications {
         runCatching {
             androidx.core.app.NotificationManagerCompat.from(context)
                 .notify(NOTIFICATION_PROPOSAL_BASE + eventId.toInt(), notification)
+        }
+    }
+
+    // Partly AI-generated (Claude) — AT-20
+    /**
+     * "준비가 ○분 밀렸어요" 헤드업. 누르면 아침 기록 화면으로 간다. 한 장을 같은 id 로 고쳐 쓴다.
+     * 알림 권한이 없으면 아무것도 하지 않는다 — 화면의 한 줄은 그대로 보인다.
+     */
+    fun postMorningLate(context: Context, eventId: Long, title: String, text: String) {
+        ensureChannels(context)
+        val open = PendingIntent.getActivity(
+            context,
+            REQUEST_MORNING_OPEN,
+            com.swpp.wakeup.MainActivity.morningIntent(context, eventId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_MORNING)
+            .setSmallIcon(R.drawable.ic_notification_alarm)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        // 권한 확인을 여기에 펼쳐 쓴다(postProposal 과 같은 이유).
+        val canPost = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!canPost) return
+        runCatching {
+            androidx.core.app.NotificationManagerCompat.from(context)
+                .notify(NOTIFICATION_MORNING_LATE, notification)
         }
     }
 
