@@ -47,9 +47,9 @@ def revoke(raw: str) -> None:
     except TokenBackendError as exc:
         raise InvalidToken(str(exc)) from exc
     if payload.get(api_settings.TOKEN_TYPE_CLAIM) != RefreshToken.token_type:
-        raise InvalidToken("refresh 토큰이 아니다.")
+        raise InvalidToken("refresh 토큰이 아니에요.")
     if api_settings.JTI_CLAIM not in payload:
-        raise InvalidToken("토큰에 식별자(jti)가 없다.")
+        raise InvalidToken("토큰에 식별자(jti)가 없어요.")
     # 이 기능 전에 발급된 토큰은 발급 기록(OutstandingToken)이 없다. `blacklist` 가 만든다.
     RefreshToken(raw, verify=False).blacklist()
 

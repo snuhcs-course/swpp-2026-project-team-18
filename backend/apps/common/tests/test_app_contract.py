@@ -230,8 +230,9 @@ def test_route_candidates_match_app_dtos(candidates_api):
     assert_reads("출발지", EVENTS_API, "RouteOriginDto", body["origin"])
 
     # 그 후보에만 오는 칸. 앱은 없으면 null 로 받고 칸을 그리지 않는다: 합친 대중교통 후보의 범위
-    # (`minutes_max`), 자전거도로 비율(`bike_road_percent`), 배지(`badges`, 대중교통만 — 없으면 `reason`).
-    optional = {"minutes_max", "bike_road_percent", "badges"}
+    # (`minutes_max`), 자전거도로 비율(`bike_road_percent`), 배지(`badges`, 대중교통만 — 없으면 `reason`),
+    # 묶인 후보의 key 목록(`member_keys`, 대중교통 묶음만 — 앱은 null 로 받는다).
+    optional = {"minutes_max", "bike_road_percent", "badges", "member_keys"}
     kinds, rides = set(), 0
     for item in body["results"]:
         kinds.add(item["kind"])

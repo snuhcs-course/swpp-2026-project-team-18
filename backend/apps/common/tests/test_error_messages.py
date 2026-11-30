@@ -551,7 +551,8 @@ class TestOverHttp:
         body = {"name": "샤워", "default_min_minutes": 5, "default_max_minutes": 10}
         assert authed.post("/api/routines/blocks", body, format="json").status_code == 201
         error = authed.post("/api/routines/blocks", body, format="json").json()["error"]
-        assert error["details"]["name"] == ["같은 이름의 블록이 이미 있다."]
+        # 서버 문구 자체는 해요체로 바뀌었다(N56, 8a6cca7). 처리기는 그 문구를 고치지 않고 그대로 낸다.
+        assert error["details"]["name"] == ["같은 이름의 블록이 이미 있어요."]
 
         # 문의하기는 `blank` 에 자기 문구를 단다. 기본 문구 표가 덮어쓰지 않는다.
         error = authed.post(

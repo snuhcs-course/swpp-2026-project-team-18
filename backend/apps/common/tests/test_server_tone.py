@@ -35,7 +35,8 @@ NOT_POLITE = re.compile(r"(?<!요)다[.:](\s|$)|니다|할 것\.(\s|$)")
 
 SKIP_PARTS = {"tests", "migrations", "management", "__pycache__"}
 SKIP_NAMES = {"admin.py", "checks.py"}
-SKIP_FILES = {"reports/summary.py", "support/notify.py"}
+# `prediction/evaluation.py` 는 관리 명령(eval_learning_baseline)만 쓰는 개발자용 오류다.
+SKIP_FILES = {"reports/summary.py", "support/notify.py", "prediction/evaluation.py"}
 LOG_CALLS = {"debug", "info", "warning", "error", "exception", "critical", "log", "warn"}
 INTERNAL_ERRORS = {"ValueError", "TypeError", "RuntimeError", "AssertionError", "ImproperlyConfigured",
                    "KeyError", "LookupError"}
