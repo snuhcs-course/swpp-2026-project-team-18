@@ -32,7 +32,7 @@ python manage.py telemetry_daily --from 2026-12-07 --to 2026-12-11 --app-version
 | `daily` | `daily_active_users` | 해당 날짜·버전의 요청 로그에 있는 서로 다른 인증 사용자 수 |
 | `daily` | `signups` | `User.date_joined` 기준 가입 수 |
 | `daily` | `events_created` | `Event.created_at` 기준 일정 수. 요청 재시도 수가 아닌 실제 저장된 일정 수이며 반복·가져오기 일정도 포함 |
-| `daily` | `alarm_fired`, `alarm_dismissed`, `alarm_snoozed`, `alarm_silenced` | `AlarmLog.kind`, `occurred_at` 기준. `scheduled`·스위치 켬/끔은 포함하지 않음 |
+| `daily` | `alarm_fired`, `alarm_dismissed`, `alarm_snoozed`, `alarm_silenced`, `alarm_late_fired` | `AlarmLog.kind`, `occurred_at` 기준. `scheduled`·스위치 켬/끔은 포함하지 않음. `late_fired` 는 마지막 출발 시각의 늦음 알람(12-01) |
 | `daily` | `trip_depart`, `trip_arrive` | `TripObservation.kind`, `observed_at` 기준. GPS 판정과 직접 입력 모두 포함 |
 | `daily` | `alarm_time_updates` | 성공한 `PUT events/{id}/alarm/time` 요청 수 |
 | `daily` | `alarm_proposal_accepts`, `alarm_proposal_rejects` | 각각 성공한 변경 제안 수락·거절 요청 수 |

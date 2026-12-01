@@ -212,6 +212,11 @@ class AlarmLog(models.Model):
         SNOOZED = "snoozed", "미루기"
         DISMISSED = "dismissed", "끄기"
         SILENCED = "silenced", "소리 자동 멈춤"
+        # Partly AI-generated (Claude) — 알파 테스트 12-01. 마지막 출발 시각(`AlarmPlan.last_depart_at`)에
+        # 다시 울린 "지금 나가도 늦어요" 알람. 기상 알람과 종류를 나눈다. 이 알람의 울림·끄기를 `fired`·
+        # `dismissed` 로 올리면 준비 학습이 그 끄기를 일어난 시각으로 읽고(`prep_observations`),
+        # 리포트가 기상 울림으로 센다. 끄기·미루기는 따로 올리지 않는다.
+        LATE_FIRED = "late_fired", "늦음 알람 울림"
         # 서버가 남긴다. 사용자가 일정의 알람 스위치를 바꿨을 때다.
         ENABLED = "enabled", "켬"
         DISABLED = "disabled", "끔"
@@ -222,7 +227,7 @@ class AlarmLog(models.Model):
         APP = "app", "앱"
         SERVER = "server", "서버"
 
-    # 앱이 올릴 수 있는 종류. 켬/끔은 서버가 일정 수정에서 직접 남긴다.
+    # 앱이 올리는 기상 알람 종류. 켬/끔은 서버가 일정 수정에서 직접 남긴다. 베타 집계가 이 종류만 센다.
     APP_KINDS = (
         Kind.SCHEDULED,
         Kind.FIRED,
@@ -230,6 +235,8 @@ class AlarmLog(models.Model):
         Kind.DISMISSED,
         Kind.SILENCED,
     )
+    # 앱이 올릴 수 있는 종류 전부. 기상 알람 + 늦음 알람.
+    UPLOAD_KINDS = (*APP_KINDS, Kind.LATE_FIRED)
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

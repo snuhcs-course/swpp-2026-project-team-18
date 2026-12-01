@@ -257,7 +257,7 @@ class AlarmLogWriteSerializer(serializers.ModelSerializer):
     ([resolve_alarm_log_events]).
     """
 
-    kind = serializers.ChoiceField(choices=[(k.value, k.label) for k in AlarmLog.APP_KINDS])
+    kind = serializers.ChoiceField(choices=[(k.value, k.label) for k in AlarmLog.UPLOAD_KINDS])
     # 앱은 언제나 어느 일정의 알람인지 안다. 모델 FK 필드로 받으면 지운 일정 한 건이 배치
     # 전체를 400 으로 만들고, 앱은 400 이면 보낸 배치를 버린다(Phase C 리뷰 #3).
     event = serializers.IntegerField(min_value=1, max_value=2**63 - 1)

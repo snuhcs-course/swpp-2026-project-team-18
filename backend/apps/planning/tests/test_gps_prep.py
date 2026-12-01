@@ -105,6 +105,17 @@ class TestGpsPrepSamples:
         dismiss(user, event, morning(1) + timedelta(minutes=50), "dis-c")
         assert prep_observations.gps_prep_samples(user.pk) == [35.0]
 
+    def test_late_alarm_is_not_a_wake_up(self, user, place):
+        """마지막 출발 시각의 늦음 알람(`late_fired`, 12-01)은 일어난 시각이 아니다."""
+        event = make_event(user, place, 1)
+        dismiss(user, event, morning(1), "dis")
+        AlarmLog.objects.create(
+            user=user, event=event, kind=AlarmLog.Kind.LATE_FIRED,
+            occurred_at=morning(1) + timedelta(minutes=41), client_uuid="late",
+        )
+        depart(user, event, morning(1) + timedelta(minutes=50), "dep")
+        assert prep_observations.gps_prep_samples(user.pk) == [50.0]
+
     def test_uses_first_depart_of_the_event(self, user, place):
         event = gps_morning(user, place, 1, 30)
         depart(user, event, morning(1) + timedelta(minutes=55), "dep-again")

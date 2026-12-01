@@ -196,7 +196,7 @@ def daily_rows(
     )
     count_records(
         AlarmLog.objects.filter(user__in=eligible_ids), "occurred_at", "app_version", "kind",
-        {kind: f"alarm_{kind}" for kind in ("fired", "dismissed", "snoozed", "silenced")},
+        {kind: f"alarm_{kind}" for kind in ("fired", "dismissed", "snoozed", "silenced", "late_fired")},
     )
     count_records(
         TripObservation.objects.filter(user__in=eligible_ids), "observed_at", "app_version", "kind",

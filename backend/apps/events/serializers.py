@@ -90,6 +90,9 @@ class AlarmPlanSerializer(serializers.Serializer):
     alarm_at = serializers.DateTimeField(allow_null=True)
     depart_by = serializers.DateTimeField(allow_null=True)
     arrive_at = serializers.DateTimeField(allow_null=True)
+    # 버퍼 없이 이동 예상만 뺀 마지막 출발 시각(알파 테스트 12-01). 이때까지 출발하지 않았으면 지금 나가도
+    # 늦는다 — 앱이 다시 울린다. 계산하지 못했거나 이 필드 전 계획이면 null. (Partly AI-generated (Claude))
+    last_depart_at = serializers.DateTimeField(allow_null=True)
     prep_minutes = serializers.IntegerField(allow_null=True)
     travel_minutes = serializers.IntegerField(allow_null=True)
     travel_sample_count = serializers.IntegerField()

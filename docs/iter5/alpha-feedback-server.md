@@ -44,3 +44,44 @@
 - `apps/routing/tests/test_transit_display.py`
 - `apps/routing/tests/test_candidate_contract.py`
 - `apps/events/tests/test_route_preference.py`
+
+## 2. 마지막 출발 시각 (`last_depart_at`)
+
+피드백: "버퍼 빼고 이동시간만 고려했을 때 지금 출발해도 늦으면 다시 알람 울리도록 하기".
+
+알람 계획(`alarm_plan`)에 **`last_depart_at`** 을 더했다. 계산은 일정 시작 − 이동 예상(분, 올림)이다.
+- 이동 예상은 이동 분포의 평균이다. 카카오 원값에 경로·시간대·걷는 속도 보정을 곱한 값이다.
+- `/api/routes/live`의 "지금 출발하면 언제 닿나"와 같은 기준이다.
+- 버퍼도 τ 분위수도 빼지 않는다.
+- 이때까지 출발하지 않았으면 지금 나가도 늦는다.
+
+`depart_by`(계획한 출발 시각)는 버퍼와 τ 분위수까지 빼서 `last_depart_at`보다 이르다. 예를 들어 9:00 일정, 이동 20분, 버퍼 5분이면 다음과 같다.
+
+| 필드 | 값 |
+| --- | --- |
+| `depart_by` | 8:35 |
+| `last_depart_at` | 8:40 |
+
+- 모든 계산 경로(`alarm_fields`)가 채운다.
+- 계산하지 못한 계획(`no_home`·`no_place`·`route_failed`)은 null이다.
+- 임박한 일정은 앱이 15분마다 경로를 다시 계산하므로(`RouteRefreshWorker`) 그때마다 새 이동 예상으로 바뀐다.
+- 마이그레이션은 `planning.0016_alarmplan_last_depart_at`(null 허용 칸 하나, 배포 중 구버전이 같이 돌아도 안전)이다. 배포 전에 만든 계획은 다음 재계산까지 null이다. 밤 학습 재계산(`refresh_upcoming`)이 채우고, 결정값이 그대로면 이력(`PlanRevision`)은 늘지 않는다.
+
+**알람 기록 종류 `late_fired`.** 이 알람이 울린 것은 알람 기록(`POST /api/alarm-logs/batch`)에 `kind: "late_fired"`로 올린다(`AlarmLog.Kind.LATE_FIRED`, 마이그레이션 `observations.0009`). **`fired`·`dismissed`로 올리면 안 된다.** 이유는 셋이다.
+- 준비 학습(`prep_observations`)은 출발 전 마지막 `dismissed`를 일어난 시각으로 본다. 7:30에 일어나 8:41에 늦음 알람을 끄고 8:50에 나가면 준비가 80분이 아니라 9분으로 잡힌다. 그 표본은 걸러지거나 알람을 늦춘다.
+- 리포트의 기상 통계는 `fired`를 기상 울림으로 센다.
+- 베타 집계(`APP_KINDS`)도 이 종류를 세지 않는다.
+
+이 알람의 끄기·미루기는 올리지 않는다. 일별 집계(`telemetry_daily`)는 `alarm_late_fired`로 센다.
+
+**앱(김진호).**
+- 기기 알람 하나를 `last_depart_at`에 건다. null이면 걸지 않는다.
+- 울릴 때 아직 출발 기록이 없으면 "지금 나가도 늦어요"를 울린다. 출발·도착·"안 감"이면 치운다.
+- `/api/routes/live`의 `late_minutes`로 거르지 않는다. 분을 올려 잡았기 때문에 이 시각에 나가면 도착은 시작 시각이거나 그 전이라 `late_minutes`가 0이다. 그러면 상황이 나빠졌을 때만 울리게 된다.
+
+**남는 것.** `PlanRevision`에는 이 값을 남기지 않는다. 이력의 `travel_minutes`는 τ 몫이라 지난 늦음 알람 시각을 나중에 다시 만들 수 없다. 늦음 알람 평가가 필요해지면 이력에 칸을 더한다.
+
+테스트:
+- `apps/planning/tests/test_services.py` `TestLastDepartAt`
+- `apps/planning/tests/test_gps_prep.py` `test_late_alarm_is_not_a_wake_up`
+- `apps/observations/tests/test_alarm_logs.py` `test_late_alarm_has_its_own_kind`

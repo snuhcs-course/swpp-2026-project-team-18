@@ -37,6 +37,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from datetime import timedelta
 
 from django.db import transaction
@@ -105,6 +106,7 @@ def _blank_fields(event: Event) -> dict:
         "alarm_at": None,
         "depart_by": None,
         "arrive_at": None,
+        "last_depart_at": None,
         "prep_minutes": None,
         "travel_minutes": None,
         "buffer_minutes": None,
@@ -191,6 +193,17 @@ def _keep_previous_plan(event: Event, trigger: str) -> AlarmPlan | None:
 
 
 # Partly AI-generated (Claude)
+def last_depart_at(event: Event, travel: estimators.TravelEstimate):
+    """버퍼 없이 이동 예상만 남긴 마지막 출발 시각(`AlarmPlan.last_depart_at`).
+
+    이동 예상은 분포의 평균이다. 카카오 원값에 경로·시간대·걷는 속도 보정을 곱한 값으로, 지금
+    출발하면 언제 닿나(`live_switch`)와 같은 기준이다. 분은 올린다 — 이 시각에 나가도 늦지 않아야 한다.
+    """
+    minutes = math.ceil(round(travel.distribution.mean, 6))
+    return event.start_at - timedelta(minutes=max(0, minutes))
+
+
+# Partly AI-generated (Claude)
 def alarm_fields(
     event: Event,
     prep: estimators.PrepEstimate | None,
@@ -218,6 +231,7 @@ def alarm_fields(
         "alarm_at": alarm_at,
         "depart_by": depart_by,
         "arrive_at": arrive_at,
+        "last_depart_at": last_depart_at(event, travel),
         "prep_minutes": math_.prep_minutes,
         "travel_minutes": math_.travel_minutes,
         "buffer_minutes": math_.buffer_minutes,

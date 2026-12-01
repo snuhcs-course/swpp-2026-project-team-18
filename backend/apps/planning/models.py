@@ -64,6 +64,12 @@ class AlarmPlan(models.Model):
     alarm_at = models.DateTimeField("알람 시각", null=True, blank=True)
     depart_by = models.DateTimeField("출발 시각", null=True, blank=True)
     arrive_at = models.DateTimeField("도착 예정", null=True, blank=True)
+    # Partly AI-generated (Claude)
+    # 늦지 않으려면 늦어도 이때는 나가야 하는 시각 = 일정 시작 − 이동 예상(평균, 올림한 분). 버퍼도 τ 분위수도
+    # 빼지 않는다. 이때까지 나가지 않았으면 지금 나가도 늦는다 — 앱이 이 시각에 다시 울린다(알파 테스트
+    # 12-01). `depart_by` 는 버퍼와 τ 분위수까지 뺀, 계획한 출발 시각이라 이보다 이르다. 이 필드가 생기기
+    # 전 계획은 다음 재계산까지 null 이다.
+    last_depart_at = models.DateTimeField("마지막 출발 시각", null=True, blank=True)
 
     prep_minutes = models.PositiveIntegerField("준비 시간(분)", null=True, blank=True)
     travel_minutes = models.PositiveIntegerField("이동 시간(분)", null=True, blank=True)

@@ -87,6 +87,15 @@ class TestBatch:
         assert AlarmLog.objects.get(client_uuid="z1").snooze_minutes == 5
         assert AlarmLog.objects.get(client_uuid="f1").alarm_at == ALARM
 
+    def test_late_alarm_has_its_own_kind(self, client, event):
+        """마지막 출발 시각에 다시 울린 알람(12-01). 기상 알람의 `fired` 와 나눈다."""
+        late = log(event, "l1", "late_fired", at=START - timedelta(minutes=35))
+        res = client.post(BATCH_URL, {"logs": [late]}, format="json")
+
+        assert res.status_code == 201
+        assert AlarmLog.objects.get(client_uuid="l1").kind == AlarmLog.Kind.LATE_FIRED
+        assert AlarmLog.Kind.LATE_FIRED not in AlarmLog.APP_KINDS
+
     def test_resend_is_counted_not_stored(self, client, event):
         client.post(BATCH_URL, {"logs": [log(event, "f1", "fired")]}, format="json")
         res = client.post(

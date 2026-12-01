@@ -421,3 +421,90 @@ class TestRecomputeForUser:
         assert count == 1
         assert AlarmPlan.objects.filter(event=future).exists()
         assert not AlarmPlan.objects.filter(event=past).exists()
+
+
+# Partly AI-generated (Claude)
+class TestLastDepartAt:
+    """버퍼 없이 이동 예상만 뺀 마지막 출발 시각(알파 테스트 12-01). 앱이 이 시각에 다시 울린다."""
+
+    def test_is_start_minus_expected_travel_without_buffer(self, user, place, stub_route):
+        plan = services.compute_and_store(make_event(user, place))
+        # 09:00 − 이동 20분. 버퍼 5분과 준비 30분은 빼지 않는다.
+        assert plan.last_depart_at == datetime(2026, 9, 21, 8, 40, tzinfo=KST)
+        assert plan.depart_by == plan.last_depart_at - timedelta(minutes=5)
+
+    def test_uses_the_corrected_mean_not_the_tau_quantile(self, user, place, stub_route):
+        from apps.routing.models import GLOBAL_SIGNATURE, RouteCorrection
+
+        RouteCorrection.objects.create(
+            route_signature=GLOBAL_SIGNATURE, mode="", hour_bucket=-1,
+            weekday_type=RouteCorrection.WeekdayType.ANY,
+            factor=1.05, sd_minutes=5.0, sample_count=60,
+        )
+        make_block(user, "샤워", 10, 30, order=1)
+        event = make_event(user, place, tau_override=0.95)
+        plan = services.compute_and_store(event)
+        # 평균 20 × 1.05 = 21분(부동소수 오차로 22분이 되지 않는다). τ 0.95 의 이동 몫보다 짧다.
+        assert plan.last_depart_at == event.start_at - timedelta(minutes=21)
+        assert plan.travel_minutes > 21
+        assert plan.depart_by < plan.last_depart_at
+
+    def test_rounds_partial_minutes_up(self, user, place, stub_route, monkeypatch):
+        monkeypatch.setitem(stub_route, "minutes", 20.2)
+        plan = services.compute_and_store(make_event(user, place))
+        assert plan.last_depart_at == datetime(2026, 9, 21, 8, 39, tzinfo=KST)
+
+    def test_event_without_a_prep_step_still_has_it(self, user, place, stub_route):
+        event = make_event(user, place, origin_lat=37.5, origin_lng=127.0)
+        plan = services.compute_and_store(event)
+        assert plan.prep_source == "not_from_home"
+        assert plan.last_depart_at == event.start_at - timedelta(minutes=20)
+
+    @pytest.mark.integration
+    def test_moving_the_start_moves_it(self, user, place, stub_route):
+        from django.utils import timezone as dj_tz
+        from rest_framework.test import APIClient
+
+        start = (dj_tz.now() + timedelta(days=2)).replace(second=0, microsecond=0)
+        event = make_event(user, place, start_at=start)
+        services.compute_and_store(event, trigger="create")
+        client = APIClient()
+        client.force_authenticate(user)
+        later = start + timedelta(hours=1)
+
+        res = client.patch(f"/api/events/{event.pk}", {"start_at": later.isoformat()}, format="json")
+
+        assert res.status_code == 200, res.content
+        moved = datetime.fromisoformat(res.json()["alarm_plan"]["last_depart_at"])
+        assert moved == later - timedelta(minutes=20)
+
+    def test_is_null_when_the_plan_cannot_be_computed(self, user, stub_route):
+        event = Event.objects.create(
+            user=user, title="장소 없음", start_at=datetime(2026, 9, 21, 9, 0, tzinfo=KST),
+        )
+        assert services.compute_and_store(event).last_depart_at is None
+
+    def test_event_response_carries_it(self, user, place, stub_route):
+        from apps.events.serializers import AlarmPlanSerializer
+
+        plan = services.compute_and_store(make_event(user, place))
+        data = AlarmPlanSerializer(plan).data
+        assert datetime.fromisoformat(data["last_depart_at"]) == plan.last_depart_at
+
+    def test_learning_refresh_fills_plans_made_before_the_field(self, user, place, stub_route):
+        from django.utils import timezone as dj_tz
+
+        from apps.planning import refresh
+        from apps.planning.models import PlanRevision
+
+        start = (dj_tz.now() + timedelta(days=2)).replace(second=0, microsecond=0)
+        event = make_event(user, place, start_at=start)
+        services.compute_and_store(event, trigger="create")
+        AlarmPlan.objects.filter(event=event).update(last_depart_at=None)
+        revisions = PlanRevision.objects.filter(event=event).count()
+
+        refresh.refresh_upcoming(user, trigger=PlanRevision.Trigger.LEARNING)
+
+        assert AlarmPlan.objects.get(event=event).last_depart_at == start - timedelta(minutes=20)
+        # 결정값은 그대로라 이력은 늘지 않는다.
+        assert PlanRevision.objects.filter(event=event).count() == revisions
