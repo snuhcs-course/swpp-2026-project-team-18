@@ -119,7 +119,7 @@ class TestFareLead:
         assert all("fare_saving" not in item for item in items)
 
     def test_lead_keeps_its_slot_when_other_axes_fill_the_list(self, upstream):
-        """뒤 기준들이 7칸을 다 채워도 앞세운 경로는 빠지지 않는다."""
+        """후보가 많아도 앞세운 경로가 맨 앞, 가장 빠른 경로가 그다음이다."""
         routes = [
             route([("bus", "F")], 1200, 2800),
             route([("bus", "C")], 1290, 1500),
@@ -128,7 +128,7 @@ class TestFareLead:
 
         items = transit(upstream, routes)
 
-        assert len(items) == clients.CANDIDATE_LIMITS["transit"]
+        assert len(items) == len(routes)
         assert keys(items)[:2] == ["C", "F"]
 
     def test_subway_only_badge_survives_next_to_the_fare_badge(self, upstream):

@@ -1,10 +1,9 @@
 # Partly AI-generated (Claude)
 """대중교통 후보를 다양하게 고르기(사용자 요청 10-29).
 
-후보 칸은 7개다(10-31, 전에는 5개). 기준별 대표(최단·환승·도보·지하철만·버스만·섞음·요금)를
-먼저 담고, 남는 칸은 첫 차가 아직 없는 경로를 빠른 순으로, 그다음 이미 고른 경로에 없는 노선이
-많은 것부터 채운다. 너무 느린 경로는 환승 최소 대표 말고는 넣지 않는다. 고른 경로는 화면 목록에서
-빠져도 카카오가 아직 주면 알람 계산에 그대로 쓴다.
+상한은 없다(알파 테스트 12-01, 전에는 7개). 기준별 대표(최단·환승·도보·지하철만·버스만·섞음·요금)를
+먼저 담고, 그다음 첫 차가 아직 없는 경로를 빠른 순으로, 그다음 이미 고른 경로에 없는 노선이 많은
+것부터 담는다. 너무 느린 경로는 환승 최소 대표 말고는 맨 뒤에 빠른 순으로 두고 비교 배지를 주지 않는다.
 """
 
 from unittest.mock import Mock
@@ -76,6 +75,38 @@ def test_five_slots_hold_one_route_per_axis(upstream):
     upstream[1].assert_called_once()
 
 
+def test_routes_after_the_seven_representatives_are_extra(upstream):
+    routes = [route([("bus", f"R{i}")], 1200 + i * 10) for i in range(9)]
+    upstream[0]["routes"] = routes
+    items, _ = clients._transit_candidates(*START, *END)
+    assert [item["extra"] for item in items] == [False] * 7 + [True] * 2
+
+
+def test_candidates_response_keeps_the_seven_representatives_ahead(monkeypatch):
+    """경로 후보 응답은 분 순으로 다시 정렬한다. 대표 밖(`extra`)을 섞으면 0.18.0 앱(서버 순서로 7개)이
+    대표 7개 대신 가장 빠른 7개를 보여 환승 최소 S 와 첫 차가 다른 D 가 빠진다(12-01 리뷰)."""
+    variants = [route([("bus", "X"), ("bus", n)], 1200 + i * 5, transfers=1) for i, n in enumerate("YWZVUTR")]
+    transit = {
+        "status": "OK",
+        "routes": [*variants, route([("subway", "S")], 1650, 1650, 0, walk=60), route([("bus", "D")], 1700)],
+    }
+    monkeypatch.setattr(
+        clients, "_get", lambda url: (transit, False) if url.startswith(clients.TRANSIT_URL) else (None, True)
+    )
+    enriched = []
+    monkeypatch.setattr("apps.routing.realtime.enrich_candidates", lambda items: enriched.extend(items))
+
+    items, degraded = clients.route_candidates(*START, *END)
+
+    assert not degraded
+    keys = [item["key"].removeprefix("transit:") for item in items if item["kind"] == "transit"]
+    # 7개 상한 때의 응답(분 순) 그대로 → 대표 밖 둘이 뒤에 분 순으로.
+    assert keys == ["X>Y", "X>W", "X>Z", "X>V", "X>U", "S", "D", "X>T", "X>R"]
+    assert [item["extra"] for item in items] == [False] * 7 + [True] * 2
+    # 실시간 도착은 대표에만 붙인다. 버스·지하철 조회가 7개분에서 늘지 않는다.
+    assert [item["key"] for item in enriched] == [item["key"] for item in items[:7]]
+
+
 def test_axis_order_is_fastest_transfers_walk_subway_bus_mix_fare(upstream):
     routes = [
         route([("subway", "A"), ("bus", "a")], 1200, 1550, 2, walk=600),  # 최단(섞음)
@@ -87,8 +118,8 @@ def test_axis_order_is_fastest_transfers_walk_subway_bus_mix_fare(upstream):
         route([("bus", "P"), ("subway", "p")], 1750, 1000, 2, walk=600),  # 요금 최소
         route([("bus", "L"), ("subway", "l")], 1260, 1550, 2, walk=600),
     ]
-    # 섞음 최단은 A>a 라 몫이 없다. 요금까지 여섯을 담고 남는 한 칸은 빠른 X>x 다.
-    assert pick(upstream, routes) == ["A>a", "B", "W>w", "S", "U>u", "P>p", "X>x"]
+    # 섞음 최단은 A>a 라 몫이 없다. 요금까지 여섯을 담고, 남는 칸은 빠른 X>x, L>l 순이다.
+    assert pick(upstream, routes) == ["A>a", "B", "W>w", "S", "U>u", "P>p", "X>x", "L>l"]
 
 
 def test_slow_routes_are_not_axis_representatives_except_fewest_transfers(upstream):
@@ -102,7 +133,17 @@ def test_slow_routes_are_not_axis_representatives_except_fewest_transfers(upstre
         route([("bus", "M"), ("subway", "m")], 2600, 1550, 1, walk=300),  # 섞음
         route([("bus", "C"), ("bus", "C2")], 1800, 1000, 1, walk=300),  # 요금 최소
     ]
-    assert pick(upstream, routes) == ["F>F2", "T"]
+    upstream[0]["routes"] = routes
+    items, _ = clients._transit_candidates(*START, *END)
+    keys = [item["key"].removeprefix("transit:") for item in items]
+    # 느린 넷은 버리지 않고 맨 뒤에 빠른 순으로 둔다(12-01). 동률(2500초)은 key 순이다.
+    assert keys == ["F>F2", "T", "C>C2", "N>N2", "S", "M>m"]
+    # 비교 배지는 느리지 않은 후보끼리다. 1000원 C>C2 가 아니라 T 가 "최소 비용" 이다.
+    badges = {k: item["badges"] for k, item in zip(keys, items)}
+    assert "최소 비용" in badges["T"]
+    assert badges["C>C2"] == badges["N>N2"] == badges["M>m"] == []
+    # 지하철만 배지는 비교가 아니라 경로의 성질이라 느려도 붙는다.
+    assert badges["S"] == ["지하철만 이용"]
 
 
 def test_axis_representatives_are_not_cut_for_being_slow(upstream):
@@ -114,21 +155,51 @@ def test_axis_representatives_are_not_cut_for_being_slow(upstream):
     assert "직행" in pick(upstream, routes)
 
 
-def test_fill_skips_routes_that_are_much_slower(upstream):
-    fast = route([("bus", "A")], 1200)
-    # 기준 대표가 모두 A 라 남는 칸 4개를 채운다. 1.5배(1800초) 이상은 넣지 않는다.
-    routes = [fast, route([("bus", "B")], 1790), route([("bus", "C")], 1800)]
-    assert pick(upstream, routes) == ["A", "B"]
-
-
-def test_fill_also_skips_routes_twenty_minutes_slower(upstream):
-    # 1시간 경로면 1.5배는 90분이지만, 20분(80분) 이상 더 걸리면 뺀다.
+def test_much_slower_routes_go_last(upstream):
+    # 1.5배(1800초) 이상은 남는 칸에 넣지 않고 맨 뒤에 둔다. 카카오가 먼저 줘도 그렇다.
     routes = [
-        route([("bus", "A")], 3600),
-        route([("bus", "B")], 3600 + 1199),
-        route([("bus", "C")], 3600 + 1200),
+        route([("bus", "C"), ("bus", "C2")], 1800, transfers=1),
+        route([("bus", "A")], 1200),
+        route([("bus", "B"), ("bus", "B2")], 1790, transfers=1),
     ]
-    assert pick(upstream, routes) == ["A", "B"]
+    assert pick(upstream, routes) == ["A", "B>B2", "C>C2"]
+
+
+def test_routes_twenty_minutes_slower_also_go_last(upstream):
+    # 1시간 경로면 1.5배는 90분이지만, 20분(80분) 이상 더 걸리면 느린 경로다.
+    routes = [
+        route([("bus", "C"), ("bus", "C2")], 3600 + 1200, transfers=1),
+        route([("bus", "A")], 3600),
+        route([("bus", "B"), ("bus", "B2")], 3600 + 1199, transfers=1),
+    ]
+    assert pick(upstream, routes) == ["A", "B>B2", "C>C2"]
+
+
+def test_every_route_is_listed_and_the_first_seven_did_not_move(upstream):
+    # 상한이 없다(12-01). 0.18.0 앱은 서버 순서로 7개에서 자르므로 앞 7개가 7개 상한 때와 같아야
+    # 그 앱의 화면이 그대로다.
+    routes = [route([("bus", f"R{i}")], 1200 + i * 10) for i in range(15)]
+    keys = pick(upstream, routes)
+    assert keys == [f"R{i}" for i in range(15)]
+
+
+def test_seven_cap_order_is_a_prefix_of_the_uncapped_order(upstream, monkeypatch):
+    routes = [
+        route([("bus", "X"), ("bus", "Y")], 1200),
+        route([("bus", "X"), ("bus", "W")], 1205),
+        route([("bus", "X"), ("bus", "Z")], 1210),
+        route([("subway", "S")], 1500, 1650, 0, walk=60),
+        route([("bus", "P"), ("bus", "Q")], 1500),
+        route([("bus", "X"), ("bus", "M"), ("bus", "N")], 1300),
+        route([("bus", "F1"), ("subway", "F2")], 1250, 1000, 1),
+        route([("bus", "X"), ("bus", "V")], 1220),
+        route([("bus", "L")], 2500, 1500, 0),
+        route([("bus", "X"), ("bus", "U")], 1230),
+    ]
+    uncapped = pick(upstream, routes)
+    monkeypatch.setitem(clients.CANDIDATE_LIMITS, "transit", 7)
+    assert pick(upstream, routes) == uncapped[:7]
+    assert len(uncapped) == len(routes)
 
 
 def test_fill_prefers_a_new_first_ride_then_lines_not_yet_shown(upstream):
@@ -145,8 +216,7 @@ def test_fill_prefers_a_new_first_ride_then_lines_not_yet_shown(upstream):
         route([("bus", "P"), ("bus", "Q")], 1500),
     ]
     keys = pick(upstream, routes)
-    assert keys == ["X>Y", "P>Q", "X>M>N", "X>W", "X>Z", "X>V", "X>U"]
-    assert len(keys) == clients.CANDIDATE_LIMITS["transit"] == 7
+    assert keys == ["X>Y", "P>Q", "X>M>N", "X>W", "X>Z", "X>V", "X>U", "X>T"]
 
 
 def test_new_first_ride_beats_new_lines_even_if_its_lines_are_shown(upstream):
@@ -178,11 +248,18 @@ def test_new_first_ride_beats_new_lines_even_if_its_lines_are_shown(upstream):
         "152>2호선",  # 남는 칸: 첫 차가 아직 없는 경로를 빠른 순으로
         "6512>2호선",
         "관악08>2호선",
+        # 여기까지가 7개 상한 때의 목록이다(12-01 뒤로도 그대로).
+        "5523>2호선",
+        "5517>2호선",
+        "5519>2호선",  # 첫 차(5519)가 이미 보여 뒤다
+        "6514>6713",  # 느린 경로는 맨 뒤
+        "6514>N26",
     ]
-    # 배지는 보이는 후보끼리 비교한다. 빠진 6514 → N26(235초)이 "최소 도보" 를, 6514 → 6713
+    # 배지는 느리지 않은 후보끼리 비교한다. 6514 → N26(235초)이 "최소 도보" 를, 6514 → 6713
     # (1600원)이 "최소 비용" 을 가져가지 않는다.
     assert "최소 도보" in items[0]["badges"]
     assert "최소 비용" in items[3]["badges"]
+    assert items[-1]["badges"] == items[-2]["badges"] == []
 
 
 def test_walking_badge_goes_to_the_least_walking_route(upstream):
@@ -203,11 +280,11 @@ def test_badges_are_capped_at_three(upstream):
     assert items[0]["reason"] == "최단 시간"
 
 
-def test_chosen_route_outside_the_shown_list_is_still_used(upstream):
-    # 화면 목록에는 없는(남는 칸에서 느려서 빠진) 경로도, 카카오가 주면 그대로 계산한다.
+def test_slow_route_is_listed_last_and_still_resolves(upstream):
+    # 느린 경로도 목록 맨 뒤에 보이고(12-01), 고르면 카카오가 주는 동안 그대로 계산한다.
     upstream[0]["routes"] = [route([("bus", "A")], 1200), route([("bus", "SLOW")], 2000)]
     shown, _ = clients._transit_candidates(*START, *END)
-    assert "transit:SLOW" not in {item["key"] for item in shown}
+    assert [item["key"] for item in shown] == ["transit:A", "transit:SLOW"]
 
     item, degraded = clients.resolve_route("transit:SLOW", *START, *END)
     assert not degraded

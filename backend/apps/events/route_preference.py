@@ -104,8 +104,14 @@ def preferred_route(
     mode = _mode_of(trip_key)
     if mode is not None:
         # 버스 번호만 다른 경로는 한 후보로 합쳐 온다. 탄 key 가 대표가 아니어도 그 후보다.
+        # 대표 밖 대중교통(`extra`)은 고르지 않는다. 0.18.0 앱은 그 카드를 그리지 않아 이 값을 버리고
+        # 다른 수단일 수 있는 `recommended_key` 로 간다. 전처럼 같은 수단의 가장 빠른 후보로 둔다.
         match = next(
-            (c for c in candidates if trip_key in (c.get("member_keys") or [c["key"]])), None
+            (
+                c for c in candidates
+                if not c.get("extra") and trip_key in (c.get("member_keys") or [c["key"]])
+            ),
+            None,
         )
         if match is not None:
             return _result(match["key"], mode, SAME_DESTINATION, SAME_ROUTE)

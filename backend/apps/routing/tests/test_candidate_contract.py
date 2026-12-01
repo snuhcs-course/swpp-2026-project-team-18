@@ -56,7 +56,7 @@ def upstream(monkeypatch):
         return data, data is None
 
     monkeypatch.setattr(clients, "_get", get)
-    # 대중교통 8개가 같은 정류장에서 타고 내린다. 합치지 않아야 수단별 상한을 볼 수 있다.
+    # 대중교통 8개가 같은 정류장에서 타고 내린다. 합치지 않아야 8개가 모두 내려오는지 볼 수 있다.
     monkeypatch.setattr(clients, "_same_shape", lambda a, b: False)
     return responses, calls
 
@@ -66,9 +66,9 @@ def test_candidates_are_grouped_without_losing_other_modes(api, upstream):
     assert response.status_code == 200
     body = response.data
     assert {mode: len(body[mode]) for mode in ("car", "transit", "walk", "bicycle")} == {
-        "car": 1, "transit": 7, "walk": 1, "bicycle": 1,
+        "car": 1, "transit": 8, "walk": 1, "bicycle": 1,
     }
-    assert len(body["results"]) == 10
+    assert len(body["results"]) == 11
     assert body["fastest_key"] == body["results"][0]["key"] == "car"
     assert body["degraded"] is False
     for mode in ("car", "transit", "walk", "bicycle"):
@@ -91,7 +91,7 @@ def test_long_walk_stays_so_the_walk_tab_is_not_empty(api, upstream):
     assert response.data["fastest_key"] != "walk"
 
 
-def test_mode_caps_allow_all_thirteen_candidates_without_a_global_cutoff(api, monkeypatch):
+def test_mode_caps_keep_every_transit_candidate_without_a_global_cutoff(api, monkeypatch):
     candidates = [
         {
             "key": f"{mode}:{i}" if mode in {"car", "transit"} else mode,
@@ -104,8 +104,9 @@ def test_mode_caps_allow_all_thirteen_candidates_without_a_global_cutoff(api, mo
     response = api.get("/api/routes/candidates", {"dest_lat": END[0], "dest_lng": END[1]})
     assert response.status_code == 200
     body = response.data
-    assert [len(body[mode]) for mode in ("car", "transit", "walk", "bicycle")] == [4, 7, 1, 1]
-    assert len(body["results"]) == 13
+    # 대중교통은 상한이 없다(12-01). 자동차·도보·자전거 상한은 그대로다.
+    assert [len(body[mode]) for mode in ("car", "transit", "walk", "bicycle")] == [4, 8, 1, 1]
+    assert len(body["results"]) == 14
     assert body["fastest_key"] == "car:0"
 
 

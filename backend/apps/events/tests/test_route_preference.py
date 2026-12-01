@@ -108,6 +108,18 @@ class TestPreferredRoute:
         assert result["preferred_basis"] == pref.SAME_DESTINATION
         assert result["preferred_match"] == pref.SAME_MODE_FALLBACK
 
+    def test_route_outside_the_seven_representatives_is_not_preferred(self, user, campus):
+        """대표 밖 대중교통(`extra`, 12-01)은 0.18.0 앱에 없는 카드다. 전처럼 같은 수단의 가장 빠른 후보다."""
+        chose(user, campus, "transit:6512", 1)
+        candidates = [*CANDIDATES, {
+            "key": "transit:6512", "kind": "transit", "minutes": 30, "transfers": 0, "extra": True,
+        }]
+
+        result = prefer(user, CAMPUS, candidates=candidates)
+
+        assert result["preferred_key"] == "transit:5513"
+        assert result["preferred_match"] == pref.SAME_MODE_FALLBACK
+
     # Partly AI-generated (Claude) — BE-PREF(11-20): 같은 출발지 · 90일 안 · 다녀온 이동 · 실제로 탄 경로.
     def test_other_origin_does_not_count(self, user, campus):
         """카페에서 캠퍼스로 간 기록은 집에서 캠퍼스로 가는 기본 선택이 아니다."""

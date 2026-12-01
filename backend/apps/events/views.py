@@ -1061,7 +1061,8 @@ class RouteCandidateView(APIView):
        사용을 제한하지 않으면서, 전 세계 경로 프록시로 쓰이는 길을 막는다.
 
     카카오는 대중교통 후보를 항상 15개 주는데 대부분 같은 버스의 다른 환승
-    조합이다. `clients.route_candidates()` 가 대중교통 대표를 최대 7개로 추린다.
+    조합이다. `clients.route_candidates()` 가 같은 조합을 합치고 대표 7개를 앞에 둔다.
+    나머지는 `extra: true` 로 그 뒤에 모두 내린다(12-01, 상한 없음).
     응답은 수단별 목록과 구버전 앱용 `results`를 함께 제공한다.
 
     **호출 비용** — 한 번에 외부 API 를 최대 5번 부른다(자동차는 추천 · 최단 거리
@@ -1166,7 +1167,11 @@ class RouteCandidateView(APIView):
         results = []
         for candidate in candidates:
             mode = candidate["kind"]
-            if mode not in groups or len(groups[mode]) >= clients.CANDIDATE_LIMITS[mode]:
+            if mode not in groups:
+                continue
+            # 대중교통은 상한이 없다(None, 12-01).
+            limit = clients.CANDIDATE_LIMITS[mode]
+            if limit is not None and len(groups[mode]) >= limit:
                 continue
             item = {
                 **candidate,

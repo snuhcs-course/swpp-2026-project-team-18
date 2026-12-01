@@ -131,7 +131,7 @@ def test_representatives_still_include_each_best_axis(upstream):
     # 환승 최소는 느려도 들어온다. 요금 최소는 느린 경로(1.5배) 안쪽이어야 한다.
     routes += [route("fewest", 2400, 2500, 0), route("cheapest", 1700, 1000, 1)]
     items = candidates(upstream, routes)
-    assert len(items) <= clients.CANDIDATE_LIMITS["transit"]
+    assert len(items) == len(routes)
     assert {"fast0", "fewest", "cheapest"} <= items.keys()
 
 

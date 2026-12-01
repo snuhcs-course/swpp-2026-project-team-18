@@ -93,16 +93,25 @@ def meters_per_unit(level: int) -> float:
     """줌 레벨 하나가 요청 size 한 단위에 담는 거리(m)."""
     return STATIC_MAP_BASE_METERS_PER_UNIT * (2.0 ** (level - STATIC_MAP_BASE_LEVEL))
 
-# 수단별 상한. 한 수단의 후보 때문에 다른 수단이 전체 목록에서 잘리지 않는다.
-# 대중교통은 7개다. 3개일 때는 시간·환승·요금 기준만 들어가 비슷한 경로만 나왔고
-# (사용자 요청 10-29 "최대한 다양한 옵션이 나오게"), 5개일 때는 기준별 대표가 칸을 다 채워
-# 첫 차만 다른 경로가 못 들어왔다(사용자 요청 10-31 "최대 7개로").
-CANDIDATE_LIMITS = {"car": 4, "transit": 7, "walk": 1, "bicycle": 1}
+# 수단별 상한. 한 수단의 후보 때문에 다른 수단이 전체 목록에서 잘리지 않는다. None 은 상한 없음이다.
+# 대중교통은 상한이 없다. 카카오가 한 번에 준 경로를 같은 노선 조합끼리 합친 뒤 모두 내린다(알파
+# 테스트 12-01 "대중교통 항목 최대한 많이 — 가져올 수 있는 거 다"). 3개일 때는 비슷한 경로만
+# 나왔고(10-29), 7개일 때도 기준별 대표가 칸을 채우면 첫 차만 다른 경로가 빠졌다(10-31).
+# 순서는 7개일 때와 같아서 앞 [TRANSIT_MAIN_COUNT]개는 그때 고르던 7개 그대로다.
+CANDIDATE_LIMITS = {"car": 4, "transit": None, "walk": 1, "bicycle": 1}
+
+# 대표로 앞에 두는 대중교통 수. 이보다 뒤의 후보는 `extra: true` 다(12-01).
+# - 경로 후보 응답에서 대표 뒤에 둔다. 서버 순서로 7개에서 자르는 0.18.0 앱(`RouteMode.TRANSIT`)이
+#   보는 7개가 상한을 없애기 전과 같다.
+# - 지난번에 탄 경로(`route_preference`)로 고르지 않는다. 0.18.0 앱에는 없는 카드다.
+# - 실시간 도착 정보를 붙이지 않는다. 버스·지하철 조회가 7개분에서 늘지 않는다.
+TRANSIT_MAIN_COUNT = 7
 
 # 대중교통 느린 경로. 가장 빠른 것의 1.5배 이상이거나 20분 이상 더 걸리면 남는 칸에도,
-# 환승 최소를 뺀 기준별 대표에도 넣지 않는다. 환승 최소만 예외다 — 30분 걸려도 환승 없는
-# 버스를 고르는 사람이 있다. 10-31 복은길→홍대입구역에서 64분 심야버스가 "도보 최소"(50초 덜
-# 걸음)로, 61분 버스가 "버스만" 으로 칸을 차지해 35분 152 → 2호선이 빠졌다.
+# 환승 최소를 뺀 기준별 대표에도 넣지 않고 **맨 뒤에 빠른 순으로** 둔다. 배지 비교에서도 뺀다.
+# 환승 최소만 예외다 — 30분 걸려도 환승 없는 버스를 고르는 사람이 있다. 10-31 복은길→홍대입구역에서
+# 64분 심야버스가 "도보 최소"(50초 덜 걸음)로, 61분 버스가 "버스만" 으로 칸을 차지해 35분
+# 152 → 2호선이 빠졌다. 상한을 없앤 뒤(12-01)에는 버리지 않고 뒤에 둔다.
 TRANSIT_SLOW_MAX_RATIO = 1.5
 TRANSIT_SLOW_MAX_EXTRA_SECONDS = 20 * 60
 
@@ -1269,12 +1278,11 @@ def _transit_candidates(
     end_lng: float,
     with_path: bool = False,
 ) -> tuple[list[dict], bool]:
-    """대중교통 후보. 중복을 합치고 기준별 대표를 최대 7개 남긴다.
+    """대중교통 후보. 중복을 합치고 기준별 대표를 앞에 둔다. 상한은 없다([CANDIDATE_LIMITS]).
 
     ``with_path`` 는 경로 폴리라인을 함께 담는다. 기본값은 False 다. `route_candidates` 는
     경로 선택 화면의 미리보기를 위해, `best_route` 는 알람 지도에 쓰려고 켠다.
-    후보 목록은 카카오가 준 15개가 아니라 추린 7개 이하만 내리고, 거기서도
-    [preview_path] 로 점과 자릿수를 줄인다.
+    후보마다 [preview_path] 로 점과 자릿수를 줄인다.
 
     고르는 순서(이미 담긴 경로는 건너뛴다):
 
@@ -1289,10 +1297,12 @@ def _transit_candidates(
       7. 요금이 가장 싼 것(요금 모르는 경로는 뺀다)
       8. 남는 칸: 첫 차가 아직 목록에 없는 경로를 빠른 순으로, 그다음 이미 고른 경로에 없는
          노선이 많은 것부터.
+      9. 너무 느린 경로: 맨 뒤에 빠른 순으로. 최단·환승·도보·요금 배지를 받지 않는다.
 
     너무 느린 경로([TRANSIT_SLOW_MAX_RATIO], [TRANSIT_SLOW_MAX_EXTRA_SECONDS])는 2(환승 최소)
-    말고는 넣지 않는다. 2~7의 동률은 빠른 쪽이다. 3개였을 때는 1·2·7과 지하철 최단만 봐서, 같은
-    노선을 조금씩 바꾼 경로가 남는 칸을 채웠다(사용자 요청 10-29). (Partly AI-generated (Claude))
+    말고는 1~8에 넣지 않는다. 2~7의 동률은 빠른 쪽이다. 3개였을 때는 1·2·7과 지하철 최단만 봐서, 같은
+    노선을 조금씩 바꾼 경로가 남는 칸을 채웠다(사용자 요청 10-29). 1~8의 순서가 상한이 7개였을 때와
+    같으므로 앞 7개도 그때와 같다(12-01). (Partly AI-generated (Claude))
     """
     pool, durations, degraded = _transit_pool(
         start_lat, start_lng, end_lat, end_lng, with_path=with_path
@@ -1310,8 +1320,11 @@ def _transit_candidates(
     picked: list[dict] = []
     seen: set[str] = set()
 
+    def full() -> bool:
+        return limit is not None and len(picked) >= limit
+
     def take(item: dict | None) -> None:
-        if item is None or item["key"] in seen or len(picked) >= limit:
+        if item is None or item["key"] in seen or full():
             return
         seen.add(item["key"])
         picked.append(item)
@@ -1349,7 +1362,7 @@ def _transit_candidates(
     # - 그다음은 이미 고른 경로에 없는 노선이 많은 것. 빠른 순으로만 채우면 가장 빠른 경로의
     #   뒤 버스 번호만 바꾼 것들이 들어온다.
     rest = [c for c in quick if c["key"] not in seen]
-    while rest and len(picked) < limit:
+    while rest and not full():
         firsts = set().union(*(_first_rides(c) for c in picked))
         used = set().union(*(_transit_lines(c) for c in picked))
 
@@ -1362,15 +1375,24 @@ def _transit_candidates(
         take(nxt)
         rest.remove(nxt)
 
-    # 배지는 대표 선택과 별개다. **보이는 후보끼리** 비교한다 — 느려서 빠진 경로가 "최소 도보"
-    # 를 가져가면 보이는 카드에는 배지가 없다. 같은 경로가 여러 기준을 만족하거나 동률이면
-    # 해당 배지를 모두 준다(카드 한 줄에 들어가게 최대 3개). 요금 미상(None)은 최소 비용
-    # 비교에서 제외한다.
-    fewest_transfers = min(c["transfers"] for c in picked)
-    least_walk = min(walks[c["key"]] for c in picked)
-    cheapest_fare = min((c["fare"] for c in picked if c["fare"] is not None), default=None)
+    # 비교 배지를 받을 후보. 느린 경로는 아래에서 뒤에 붙지만 여기에는 없다.
+    compared = list(picked)
+    compared_keys = {c["key"] for c in compared}
+
+    # 너무 느린 경로(9). 상한이 없으면 버리지 않고 맨 뒤에 빠른 순으로 둔다(12-01).
+    for item in sorted((c for c in pool if c["key"] not in seen), key=fastest):
+        take(item)
+
+    # 배지는 대표 선택과 별개다. **느리지 않은 후보끼리** 비교한다 — 64분 심야버스가 50초 덜
+    # 걷는다고 "최소 도보" 를 가져가면 쓸 만한 카드에는 배지가 없다(10-31). 같은 경로가 여러 기준을
+    # 만족하거나 동률이면 해당 배지를 모두 준다(카드 한 줄에 들어가게 최대 3개). 요금 미상(None)은
+    # 최소 비용 비교에서 제외한다.
+    fewest_transfers = min(c["transfers"] for c in compared)
+    least_walk = min(walks[c["key"]] for c in compared)
+    cheapest_fare = min((c["fare"] for c in compared if c["fare"] is not None), default=None)
     for item in picked:
         badges = []
+        is_compared = item["key"] in compared_keys
         if item is lead:
             # Partly AI-generated (Claude) — P16. 맨 앞에 둔 이유가 첫 배지이자 `reason` 이다.
             saving = first["fare"] - lead["fare"]
@@ -1380,13 +1402,13 @@ def _transit_candidates(
                 "extra_minutes": max(0, lead["minutes"] - first["minutes"]),
             }
             badges.append(TRANSIT_FARE_LEAD_BADGE.format(won=saving))
-        if durations[item["key"]] == fastest_seconds:
+        if is_compared and durations[item["key"]] == fastest_seconds:
             badges.append("최단 시간")
-        if item["fare"] is not None and item["fare"] == cheapest_fare:
+        if is_compared and item["fare"] is not None and item["fare"] == cheapest_fare:
             badges.append("최소 비용")
-        if item["transfers"] == fewest_transfers:
+        if is_compared and item["transfers"] == fewest_transfers:
             badges.append("최소 환승")
-        if walks[item["key"]] == least_walk:
+        if is_compared and walks[item["key"]] == least_walk:
             badges.append("최소 도보")
         # Partly AI-generated (Claude) — BE-BADGE. 비교가 아니라 그 경로의 성질이다. 버스를 타지 않고
         # 지하철로만 가면 붙인다(걷는 구간은 상관없다). 상한(3개)에 걸려도 빠지지 않게 비교 배지를
@@ -1402,6 +1424,8 @@ def _transit_candidates(
 
     if lead is not None:
         picked.insert(0, picked.pop(next(i for i, c in enumerate(picked) if c is lead)))
+    for i, item in enumerate(picked):
+        item["extra"] = i >= TRANSIT_MAIN_COUNT
     return picked, False
 
 
@@ -1701,7 +1725,11 @@ def route_candidates(
         return [], True
 
     # 빠른 순. 같으면 환승 적은 순. 요금 규칙(P16)이 앞세운 대중교통만 대중교통 맨 앞 자리로 옮긴다.
-    candidates.sort(key=lambda c: (c["minutes"], c["transfers"]))
+    # 대표 밖 대중교통(`extra`)은 맨 뒤에 따로 빠른 순이다([TRANSIT_MAIN_COUNT]). 섞어 정렬하면 0.18.0
+    # 앱이 대표 7개가 아니라 가장 빠른 7개를 보여 환승 최소·지하철만 경로가 빠진다(12-01 리뷰).
+    for c in candidates:
+        c.setdefault("extra", False)
+    candidates.sort(key=lambda c: (c["extra"], c["minutes"], c["transfers"]))
     _lead_first(candidates)
 
     # 대중교통 배지는 같은 수단 내 비교 결과를 유지한다. 다른 수단의 기존
@@ -1720,12 +1748,13 @@ def route_candidates(
         if cheapest["kind"] != "transit" and not cheapest["reason"]:
             cheapest["reason"] = "가장 저렴"
 
-    # 실시간 정보는 경로 자체와 수명이 다르다. 최종 목록을 고른 뒤에만 붙여야
-    # 카카오가 준 15개 후보 전부에 버스·지하철 API 를 호출하지 않는다.
+    # 실시간 정보는 경로 자체와 수명이 다르다. 최종 목록을 고른 뒤에만, 대표 밖(`extra`)을 빼고 붙인다.
+    # 대중교통 상한을 없앴어도(12-01) 버스·지하철 API 조회는 대표 7개분 그대로다. 외부 조회는 전체
+    # 마감 없이 호출마다 4초라, 후보가 는 만큼 묶음을 늘리면 응답이 길어진다(12-01 리뷰).
     # 키가 없거나 외부 API 가 실패해도 함수가 후보를 그대로 둔다.
     from apps.routing.realtime import enrich_candidates
 
-    enrich_candidates(candidates)
+    enrich_candidates([c for c in candidates if not c["extra"]])
     return _with_preview_paths(candidates), transit_degraded and not transit
 
 

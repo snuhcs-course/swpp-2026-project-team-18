@@ -139,3 +139,5 @@
 `RouteCandidateMappingTest` "대중교통은 일곱 개까지 보인다".
 
 **구버전 앱**은 7개 중 빠른 5개만 보인다(빠른 순으로 자른다). 서버와 앱을 같이 올린다.
+
+> 2026-12-01: 상한을 없앴다. 느린 경로도 맨 뒤에 둔다. → [docs/iter5/alpha-feedback-server.md](../iter5/alpha-feedback-server.md) 1절.
