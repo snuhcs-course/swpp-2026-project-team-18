@@ -1,8 +1,8 @@
 # Partly AI-generated (Claude)
 """알람 직접 정하기 · 확인 · "바꿀까요" 답하기 API (iter4 H2-3, BE-H3a·b·d).
 
-    PUT    /api/events/{id}/alarm/time              직접 정한 시각 저장 {"alarm_at"}
-    DELETE /api/events/{id}/alarm/time              추천 시각으로 되돌리기
+    PUT    /api/events/{id}/alarm/time              직접 정한 시각 저장 {"alarm_at", "scope"?}
+    DELETE /api/events/{id}/alarm/time              추천 시각으로 되돌리기 (?scope=following)
     POST   /api/events/{id}/alarm/confirm           이 시각으로 알람 맞추기 {"alarm_at"?}
     POST   /api/events/{id}/alarm/proposal/accept   제안 받아들이기 {"proposed_alarm_at"?}
     POST   /api/events/{id}/alarm/proposal/reject   제안 거절(그대로 두기) {"proposed_alarm_at"?}
@@ -14,8 +14,10 @@
 from __future__ import annotations
 
 from django.db import transaction
+from django.http import Http404
 from django.utils import timezone
 from rest_framework import serializers, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -38,6 +40,24 @@ def _iso(value):
 
 class _BadTime(Exception):
     pass
+
+
+# Partly AI-generated (Claude) — 알파 테스트 12-01. 반복 일정의 알람 시각 범위. 일정 수정(`PATCH
+# /api/events/{id}`)의 `scope` 와 같은 값이다: 없음·`this` 는 그 회차만, `following` 은 이후 회차 모두.
+_SCOPES = ("this", "following")
+
+
+def _scope(raw):
+    """범위. 모르는 값이면 400 — 조용히 `this` 로 받으면 사용자는 모든 알람을 바꿨다고 믿는다."""
+    if raw in (None, ""):
+        return "this"
+    if not isinstance(raw, str) or raw not in _SCOPES:
+        raise ValidationError({"scope": "scope 는 this 또는 following 이어야 해요."})
+    return raw
+
+
+def _following(scope, event) -> bool:
+    return scope == "following" and event.recurrence_id is not None
 
 
 def _parse_time(raw, *, required: bool, tz=None):
@@ -103,13 +123,19 @@ class _EventAlarmView(APIView):
 
 
 class AlarmTimeView(_EventAlarmView):
-    """직접 정한 시각(BE-H3b). PUT 은 저장, DELETE 는 추천 시각으로 되돌리기."""
+    """직접 정한 시각(BE-H3b). PUT 은 저장, DELETE 는 추천 시각으로 되돌리기.
+
+    반복 회차에 `scope: following`(DELETE 는 `?scope=following`)이면 이 회차와 이후 회차 모두다(알파 테스트
+    12-01, `recurrence.pin_alarm_following`). 이후 회차는 이 회차와 같은 간격(시작 몇 분 전)이다. 응답은
+    이 회차다. 반복이 아니면 `this` 와 같다.
+    """
 
     def put(self, request, pk: int):
         event = self._event(request, pk)
         if event is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         data = request.data if hasattr(request.data, "get") else {}
+        scope = _scope(data.get("scope"))
         try:
             at = self._parse(event, data.get("alarm_at"), required=True)
         except _BadTime:
@@ -139,6 +165,18 @@ class AlarmTimeView(_EventAlarmView):
                 "alarm_time_too_early", "알람은 일정 시작 24시간 전부터 맞출 수 있어요.",
                 status.HTTP_400_BAD_REQUEST, bounds,
             )
+        if _following(scope, event):
+            from apps.events import recurrence
+
+            try:
+                recurrence.pin_alarm_following(event, at, now)
+            except recurrence.AlarmUnavailable:
+                return self._unavailable()
+            except recurrence.ScopeError as exc:
+                raise ValidationError({exc.field: exc.message}) from exc
+            except Event.DoesNotExist as exc:
+                raise Http404 from exc
+            return self._respond(request, event)
         with transaction.atomic():
             plan, recommended = self._locked(event)
             if recommended is None:
@@ -158,7 +196,18 @@ class AlarmTimeView(_EventAlarmView):
         event = self._event(request, pk)
         if event is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
+        scope = _scope(request.query_params.get("scope"))
         with transaction.atomic():
+            if _following(scope, event):
+                # 규칙의 간격과 뒤 회차부터 되돌린다(규칙 → 회차 → 계획 순으로 잠근다). 이 회차는 아래에서.
+                from apps.events import recurrence
+
+                try:
+                    recurrence.unpin_alarm_following(event, timezone.now())
+                except recurrence.ScopeError as exc:
+                    raise ValidationError({exc.field: exc.message}) from exc
+                except Event.DoesNotExist as exc:
+                    raise Http404 from exc
             # Lock the event before its plan: restoring the default includes undoing an
             # earlier quick-pick tau override, not just clearing a manually entered clock.
             event = Event.objects.select_for_update().filter(user=request.user, pk=pk).first()
@@ -166,6 +215,10 @@ class AlarmTimeView(_EventAlarmView):
                 return Response(status=status.HTTP_404_NOT_FOUND)
             plan, recommended = self._locked(event)
             if recommended is None:
+                if _following(scope, event):
+                    # 이 회차를 계산하지 못했어도 반복의 간격과 뒤 회차는 되돌린다. 이 회차는 지우기만.
+                    alarm_control.clear_user_choice(event)
+                    return self._respond(request, event)
                 return self._unavailable()
             if event.tau_override is not None:
                 from . import refresh

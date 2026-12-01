@@ -164,6 +164,14 @@ class EventRecurrence(models.Model):
         "self", on_delete=models.DO_NOTHING, db_constraint=False, null=True, blank=True,
         default=None, db_default=None, related_name="+",
     )
+    # Partly AI-generated (Claude) — 알파 테스트 12-01. "이후 일정 모두" 로 직접 정한 알람
+    # (`PUT …/alarm/time` `scope: following`). 일정 시작 몇 분 전에 울릴지와, 그 날(규칙 시간대의 현지
+    # 날짜)부터인지. 그 뒤에 새로 펼치는 회차에도 같은 간격으로 직접 정한 시각을 건다(`recurrence.expand`).
+    # 둘 다 null 이면 없다. 구버전 코드의 INSERT 도 받도록 DB 기본값을 null 로 둔다.
+    alarm_lead_minutes = models.PositiveIntegerField(
+        null=True, blank=True, default=None, db_default=None,
+    )
+    alarm_lead_from = models.DateField(null=True, blank=True, default=None, db_default=None)
 
     class Meta:
         db_table = "events_recurrence"

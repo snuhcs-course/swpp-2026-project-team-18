@@ -127,6 +127,8 @@ def expand(rule_id, *, reset_choices=False, reset_created=False):
     for slot, event in existing.items():
         if start <= event.start_at < end:
             if getattr(event, "alarm_plan", None) is None:
+                # "이후 일정 모두" 로 정한 알람(`alarm_lead_*`)은 계산 뒤 단계가 건다
+                # (`alarm_control.after_compute`). 처음 만든 계획이라 그 조건에 든다.
                 services.compute_and_store(event, trigger=PlanRevision.Trigger.CREATE)
             if reset_choices or (reset_created and slot in created):
                 reset_alarm_overrides(event)
@@ -434,7 +436,12 @@ def split_following(event, *, family, weekdays, before, start_before, sent=froze
         target.start_at, target.weekdays, target.template = anchor, list(weekdays), template
         target.place, target.tag, target.until = event.place, event.tag, until
         target.excluded_dates = sorted({d for d in rule.excluded_dates if d < split_iso} | excluded)
-        target.save(update_fields=["start_at", "weekdays", "template", "place", "tag", "until", "excluded_dates"])
+        # 덮어쓴 이후 회차처럼(`_clear_alarm_choice`) "이후 일정 모두" 로 정한 알람도 지운다(12-01).
+        target.alarm_lead_minutes = target.alarm_lead_from = None
+        target.save(update_fields=[
+            "start_at", "weekdays", "template", "place", "tag", "until", "excluded_dates",
+            "alarm_lead_minutes", "alarm_lead_from",
+        ])
     else:
         target = EventRecurrence.objects.create(
             user=rule.user, start_at=anchor, timezone=rule.timezone, weekdays=list(weekdays),
@@ -502,6 +509,84 @@ def split_following(event, *, family, weekdays, before, start_before, sent=froze
 
     expand(target.pk, reset_created=True)
     return target
+
+
+class AlarmUnavailable(Exception):
+    """이 회차의 알람을 아직 계산하지 못했다. 뷰가 409 로 바꾼다."""
+
+
+@transaction.atomic
+def pin_alarm_following(event, at, now):
+    """`PUT …/alarm/time` `scope: following`. 이 회차와 이후 회차의 알람을 같은 간격(시작 몇 분 전)으로
+    직접 정하고, 앞으로 펼칠 회차에도 걸도록 규칙에 남긴다(알파 테스트 12-01). 다시 읽은 회차를 돌려준다.
+
+    - 간격 = 이 회차의 시작 − `at`. 회차마다 그 회차의 시작에서 뺀다. "이 일정만" 시각을 옮긴 회차는
+      옮긴 시작 기준이다.
+    - 대상은 묶음(`_family_ids`) 전체에서 이 회차가 보이던 날 이후에 시작하는 회차다.
+    - 이미 지난 시각은 건너뛴다. 계산하지 못한 회차와 창 밖이라 계획이 없는 회차는 처음 계산될 때 건다
+      (`alarm_control.after_compute`).
+    - 반복이 아니면 이 일정만 건다.
+
+    규칙을 먼저 잠근다(`lock_series`, `expand` 와 같은 순서). 이 회차가 계산되지 않았으면 아무것도 바꾸지
+    않고 `AlarmUnavailable` 다. 잠그는 사이 이 회차의 시작이 바뀌어 간격이 5분~24시간 밖이면 `ScopeError`
+    다(뷰는 잠그기 전 시작으로 검사했다). (Partly AI-generated (Claude))
+    """
+    from apps.planning import alarm_control
+
+    rule, event, family = lock_series(event)
+    plan = alarm_control.locked_plan(event)
+    if plan is None or plan.status != plan.Status.OK or plan.alarm_at is None:
+        raise AlarmUnavailable
+    lead = int((event.start_at - at).total_seconds() // 60)
+    if not alarm_control.USER_MIN_LEAD <= timedelta(minutes=lead) <= alarm_control.USER_MAX_LEAD:
+        raise ScopeError("alarm_at", "일정 시각이 바뀌었어요. 알람 시각을 다시 골라 주세요.")
+    if rule is None:
+        alarm_control.pin_user_time(event, at, now)
+        return event
+    tz = ZoneInfo(rule.timezone)
+    from_day = _local_day(event, tz)
+    for part in family:
+        part.alarm_lead_minutes, part.alarm_lead_from = lead, from_day
+        part.save(update_fields=["alarm_lead_minutes", "alarm_lead_from"])
+    for other in _following(event, family, from_day, tz):
+        alarm_control.pin_user_time(other, other.start_at - timedelta(minutes=lead), now)
+    return event
+
+
+@transaction.atomic
+def unpin_alarm_following(event, now):
+    """`DELETE …/alarm/time?scope=following` 의 이후 회차 몫. 규칙의 간격을 지우고, 이 회차 **뒤**
+    회차의 직접 정한 시각을 추천 시각으로 되돌린다. 이 회차는 뷰가 "이 일정만" 처럼 되돌린다
+    (빠르게 고르기 τ 까지). 다시 읽은 회차를 돌려준다. (Partly AI-generated (Claude))
+    """
+    from apps.planning import alarm_control
+
+    rule, event, family = lock_series(event)
+    # 이 회차의 계획부터 잠근다. 밤 재계산(`refresh_upcoming`)처럼 시작 순으로 잠가야 교착이 없다.
+    alarm_control.locked_plan(event)
+    if rule is None:
+        return event
+    tz = ZoneInfo(rule.timezone)
+    for part in family:
+        if part.alarm_lead_minutes is not None or part.alarm_lead_from is not None:
+            part.alarm_lead_minutes = part.alarm_lead_from = None
+            part.save(update_fields=["alarm_lead_minutes", "alarm_lead_from"])
+    for other in _following(event, family, _local_day(event, tz), tz):
+        if other.pk != event.pk:
+            alarm_control.unpin_user_time(other, now)
+    return event
+
+
+def _following(event, family, from_day, tz):
+    """묶음에서 `from_day`(현지) 이후에 시작하는 회차. 이 회차를 포함하고 잠가서 시작 순으로 돌려준다."""
+    split_at = datetime.combine(from_day, time.min, tzinfo=tz)
+    others = (
+        Event.objects.filter(recurrence_id__in=[part.pk for part in family], start_at__gte=split_at)
+        .exclude(pk=event.pk)
+        .select_for_update(of=("self",)).select_related("user__profile")
+        .order_by("start_at", "pk")
+    )
+    return [event, *others]
 
 
 @transaction.atomic

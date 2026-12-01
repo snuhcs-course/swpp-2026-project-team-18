@@ -539,6 +539,8 @@ def after_compute(event, plan: AlarmPlan, before: dict | None, *, trigger: str, 
             if control is None:
                 return
             prep, travel = components if components is not None else (None, None)
+            probability_at = probability_function(prep, travel, event.start_at)
+            now = timezone.now()
             before_recommended = (
                 before["alarm_at"]
                 if before is not None and before.get("status") == AlarmPlan.Status.OK
@@ -552,14 +554,65 @@ def after_compute(event, plan: AlarmPlan, before: dict | None, *, trigger: str, 
                 ),
                 start_at=event.start_at,
                 trigger=trigger or "",
-                now=timezone.now(),
-                probability_at=probability_function(prep, travel, event.start_at),
+                now=now,
+                probability_at=probability_at,
                 reason=lambda: describe_change(before, plan),
                 before_start_at=_before_start(before),
             )
+            _apply_series_lead(event, plan, control, before, now=now, probability_at=probability_at)
             save(plan, control)
     except Exception:  # noqa: BLE001 - 알람 계획 저장을 되돌리지 않는다
         logger.exception("일정 %s 알람 확인·제안 상태를 갱신하지 못했다", event.pk)
+
+
+def series_lead(event) -> int | None:
+    """반복의 "이후 일정 모두" 로 정한 알람 간격(분, `EventRecurrence.alarm_lead_*`). 이 회차에 해당하지
+    않으면 None. 규칙은 DB 에서 다시 읽는다 — 회차가 들고 있는 규칙 객체는 정하기 전에 읽은 것일 수 있다.
+    (Partly AI-generated (Claude))
+    """
+    if getattr(event, "recurrence_id", None) is None:
+        return None
+    from zoneinfo import ZoneInfo
+
+    from apps.events.models import EventRecurrence
+
+    row = (
+        EventRecurrence.objects.filter(pk=event.recurrence_id)
+        .values("alarm_lead_minutes", "alarm_lead_from", "timezone").first()
+    )
+    if row is None or row["alarm_lead_minutes"] is None or row["alarm_lead_from"] is None:
+        return None
+    if event.start_at.astimezone(ZoneInfo(row["timezone"])).date() < row["alarm_lead_from"]:
+        return None
+    return row["alarm_lead_minutes"]
+
+
+def _apply_series_lead(event, plan, control: Control, before, *, now, probability_at) -> None:
+    """반복의 "이후 일정 모두" 간격을 이 회차에 건다(알파 테스트 12-01). 거는 때는 셋이다.
+
+    1. 이 회차의 계획을 처음 만들었다(창에 새로 들어온 회차, 창 밖으로 옮겨 계획을 지운 회차).
+    2. 계산하지 못하던 계획(`route_failed` 등)이 처음 계산됐다. 그사이 사용자가 이 회차에 정한
+       시각이 있으면 그것을 둔다.
+    3. 회차의 시작이 바뀌었다. 직접 정한 시각은 위에서 버렸으니 새 시작에서 같은 간격으로 다시 건다.
+
+    그 밖의 재계산(경로 갱신·밤 학습)은 건드리지 않는다. 사용자가 "이 일정만" 되돌린 회차를 다시
+    굳히지 않는다. (Partly AI-generated (Claude))
+    """
+    if _recommended(plan) is None or getattr(event, "recurrence_id", None) is None:
+        return
+    previous_start = _before_start(before)
+    moved = previous_start is not None and previous_start != event.start_at
+    first = before is None or before.get("status") != AlarmPlan.Status.OK
+    if not (moved or (first and not control.user_active(event.start_at))):
+        return
+    # 위 조건에 들 때만 규칙을 읽는다. 경로 갱신·밤 학습마다 쿼리를 더하지 않는다.
+    lead = series_lead(event)
+    if lead is None:
+        return
+    at = event.start_at - timedelta(minutes=lead)
+    if at <= now:
+        return
+    control.set_user(at, event.start_at, probability_at(at), now)
 
 
 def _lock_control(plan: AlarmPlan) -> Control | None:
@@ -594,6 +647,41 @@ def locked_plan(event) -> AlarmPlan | None:
     if plan is not None:
         plan.event = event
     return plan
+
+
+def pin_user_time(event, at, now) -> bool:
+    """반복의 "이후 일정 모두" 로 직접 정한 시각을 이 회차에 건다(알파 테스트 12-01). 건 것이 있으면 True.
+
+    `PUT …/alarm/time` 의 "이 일정만" 과 같은 상태가 된다(직접 정한 시각 · 그 시각의 확률 · 확인함).
+    다만 추천 시각과 같은 분이어도 직접 정한 시각으로 건다 — 회차마다 추천 시각이 달라서, 사용자가 본
+    시각을 모든 회차에 지키려면 굳혀야 한다. 계산하지 못한 계획이나 이미 지난 시각이면 하지 않는다.
+    호출자가 트랜잭션을 연다. 계획 행은 여기서 잠근다.
+    """
+    plan = locked_plan(event)
+    if plan is None or plan.status != plan.Status.OK or plan.alarm_at is None or at <= now:
+        return False
+    control = Control.of(plan)
+    control.set_user(at, event.start_at, probability_now(event, plan, at), now)
+    save(plan, control)
+    return True
+
+
+def unpin_user_time(event, now) -> bool:
+    """이 회차의 직접 정한 시각을 추천 시각으로 되돌린다(반복의 "이후 일정 모두" 되돌리기). 바꿨으면 True.
+
+    직접 정한 시각이 없는 회차는 건드리지 않는다(확인 상태도 그대로). 계산한 계획이면 `DELETE
+    …/alarm/time` 처럼 추천 시각을 확인한 것으로 두고, 계산하지 못한 계획이면 지우기만 한다.
+    빠르게 고르기(τ)는 그대로다 — τ 는 일정 수정(`PATCH` `scope: following`)이 바꾼다.
+    """
+    plan = locked_plan(event)
+    if plan is None or plan.user_alarm_at is None:
+        return False
+    control = Control.of(plan)
+    if plan.status == plan.Status.OK and plan.alarm_at is not None:
+        control.use_recommended(plan.alarm_at, now)
+    else:
+        control.clear_choice()
+    return save(plan, control)
 
 
 def clear_user_choice(event) -> bool:
