@@ -100,7 +100,8 @@ def meters_per_unit(level: int) -> float:
 # 순서는 7개일 때와 같아서 앞 [TRANSIT_MAIN_COUNT]개는 그때 고르던 7개 그대로다.
 CANDIDATE_LIMITS = {"car": 4, "transit": None, "walk": 1, "bicycle": 1}
 
-# 대표로 앞에 두는 대중교통 수. 이보다 뒤의 후보는 `extra: true` 다(12-01).
+# 대표로 앞에 두는 대중교통 수. 이보다 뒤의 후보와, 7개 상한 때 버리던 너무 느린 경로는 `extra: true` 다
+# (12-01). 느린 경로는 앞의 대표가 7개보다 적어도 `extra` 다 — 0.18.0 앱에 전에 없던 카드다.
 # - 경로 후보 응답에서 대표 뒤에 둔다. 서버 순서로 7개에서 자르는 0.18.0 앱(`RouteMode.TRANSIT`)이
 #   보는 7개가 상한을 없애기 전과 같다.
 # - 지난번에 탄 경로(`route_preference`)로 고르지 않는다. 0.18.0 앱에는 없는 카드다.
@@ -1424,8 +1425,10 @@ def _transit_candidates(
 
     if lead is not None:
         picked.insert(0, picked.pop(next(i for i, c in enumerate(picked) if c is lead)))
+    # 7개 상한 때의 목록(대표 · 남는 칸)만 `extra: false` 다. 너무 느린 경로(9)는 대표가 7개보다 적어
+    # 앞 칸에 오더라도 `extra` 다(12-01 리뷰: 25·28·45분이면 0.18.0 앱이 전에 없던 45분 카드를 보였다).
     for i, item in enumerate(picked):
-        item["extra"] = i >= TRANSIT_MAIN_COUNT
+        item["extra"] = i >= TRANSIT_MAIN_COUNT or item["key"] not in compared_keys
     return picked, False
 
 

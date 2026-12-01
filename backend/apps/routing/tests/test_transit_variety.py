@@ -82,6 +82,31 @@ def test_routes_after_the_seven_representatives_are_extra(upstream):
     assert [item["extra"] for item in items] == [False] * 7 + [True] * 2
 
 
+def test_slow_routes_stay_extra_when_there_are_fewer_than_seven(monkeypatch):
+    """25·28·45분. 7개 상한 때는 45분을 버렸다(1.5배 이상). 0.18.0 앱이 전에 없던 카드를 보이지 않게,
+    앞 칸에 오더라도 `extra` 이고 응답에서도 대표 뒤다(12-01 리뷰)."""
+    transit = {
+        "status": "OK",
+        "routes": [
+            route([("bus", "S")], 2700, transfers=1),
+            route([("bus", "A"), ("bus", "a")], 1500, transfers=1),
+            route([("bus", "B"), ("bus", "b")], 1680, transfers=1),
+        ],
+    }
+    monkeypatch.setattr(
+        clients, "_get", lambda url: (transit, False) if url.startswith(clients.TRANSIT_URL) else (None, True)
+    )
+    enriched = []
+    monkeypatch.setattr("apps.routing.realtime.enrich_candidates", lambda items: enriched.extend(items))
+
+    items, _ = clients.route_candidates(*START, *END)
+
+    keys = [item["key"].removeprefix("transit:") for item in items]
+    assert keys == ["A>a", "B>b", "S"]
+    assert [item["extra"] for item in items] == [False, False, True]
+    assert [item["key"] for item in enriched] == ["transit:A>a", "transit:B>b"]
+
+
 def test_candidates_response_keeps_the_seven_representatives_ahead(monkeypatch):
     """경로 후보 응답은 분 순으로 다시 정렬한다. 대표 밖(`extra`)을 섞으면 0.18.0 앱(서버 순서로 7개)이
     대표 7개 대신 가장 빠른 7개를 보여 환승 최소 S 와 첫 차가 다른 D 가 빠진다(12-01 리뷰)."""
@@ -144,6 +169,8 @@ def test_slow_routes_are_not_axis_representatives_except_fewest_transfers(upstre
     assert badges["C>C2"] == badges["N>N2"] == badges["M>m"] == []
     # 지하철만 배지는 비교가 아니라 경로의 성질이라 느려도 붙는다.
     assert badges["S"] == ["지하철만 이용"]
+    # 7개 상한 때는 버리던 경로다. 앞 칸에 와도 대표 밖(`extra`)이다.
+    assert [item["extra"] for item in items] == [False, False, True, True, True, True]
 
 
 def test_axis_representatives_are_not_cut_for_being_slow(upstream):
