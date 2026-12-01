@@ -482,3 +482,134 @@ class TestLearningExposure:
         row = client_for(alice).get(BLOCKS_URL).data[0]
         assert row["observation_count"] == 0
         assert row["observed_mean_minutes"] is None
+
+
+# Partly AI-generated (Claude)
+class TestBlockWeekdays:
+    """블록을 하는 요일(알파 테스트 12-01). 그 요일 일정에서만 기본으로 포함한다. 월=0 … 일=6."""
+
+    MONDAY = datetime(2026, 9, 21, 9, 0, tzinfo=KST)
+
+    @pytest.fixture
+    def place(self):
+        return Place.objects.create(name="관악캠퍼스", lat=37.4601, lng=126.9520)
+
+    def test_defaults_to_every_day(self, alice):
+        res = client_for(alice).post(
+            BLOCKS_URL,
+            {"name": "샤워", "default_min_minutes": 10, "default_max_minutes": 15},
+            format="json",
+        )
+        assert res.status_code == 201, res.data
+        assert res.data["weekdays"] == [0, 1, 2, 3, 4, 5, 6]
+
+    def test_saved_sorted_without_duplicates(self, alice):
+        block = make_block(alice)
+        res = client_for(alice).patch(
+            f"{BLOCKS_URL}/{block.pk}", {"weekdays": [4, 0, 2, 2]}, format="json"
+        )
+        assert res.status_code == 200, res.data
+        assert res.data["weekdays"] == [0, 2, 4]
+        block.refresh_from_db()
+        assert block.weekdays == [0, 2, 4]
+
+    def test_empty_list_means_no_day(self, alice):
+        block = make_block(alice)
+        res = client_for(alice).patch(f"{BLOCKS_URL}/{block.pk}", {"weekdays": []}, format="json")
+        assert res.status_code == 200
+        assert res.data["weekdays"] == []
+
+    @pytest.mark.parametrize("value", [[7], [-1], ["mon"], [True], "0", [1.5], None])
+    def test_rejects_anything_but_day_numbers(self, alice, value):
+        block = make_block(alice)
+        res = client_for(alice).patch(f"{BLOCKS_URL}/{block.pk}", {"weekdays": value}, format="json")
+        assert res.status_code == 400
+        assert "weekdays" in error_fields(res)
+
+    def test_other_edits_keep_the_days(self, alice):
+        block = make_block(alice, weekdays=[5, 6])
+        res = client_for(alice).patch(f"{BLOCKS_URL}/{block.pk}", {"name": "주말 샤워"}, format="json")
+        assert res.status_code == 200
+        assert res.data["weekdays"] == [5, 6]
+
+    def test_selection_default_follows_the_event_weekday(self, alice, place):
+        make_block(alice, "평일", order=1, weekdays=[0, 1, 2, 3, 4])
+        make_block(alice, "주말", order=2, weekdays=[5, 6])
+        make_block(alice, "꺼 둠", order=3, weekdays=[0], included_by_default=False)
+        monday = Event.objects.create(user=alice, title="수업", start_at=self.MONDAY, place=place)
+
+        res = client_for(alice).get(f"/api/events/{monday.pk}/blocks")
+
+        rows = {r["name"]: r for r in res.data["blocks"]}
+        assert rows["평일"]["checked"] is True
+        assert rows["주말"]["checked"] is False
+        assert rows["꺼 둠"]["checked"] is False
+        assert rows["주말"]["weekdays"] == [5, 6]
+
+    def test_weekday_is_the_users_local_day(self, alice, place):
+        """월요일 02:00 UTC 는 서울(서버 시간대)로 월요일 11:00, 뉴욕으로 일요일 22:00 이다. 프로필 시간대의 요일이다."""
+        alice.profile.timezone = "America/New_York"
+        alice.profile.save()
+        make_block(alice, "월요일만", weekdays=[0])
+        make_block(alice, "일요일만", weekdays=[6], order=1)
+        event = Event.objects.create(
+            user=alice, title="이른 일정", place=place,
+            start_at=datetime(2026, 9, 21, 2, 0, tzinfo=timezone.utc),
+        )
+
+        res = client_for(alice).get(f"/api/events/{event.pk}/blocks")
+
+        rows = {r["name"]: r["checked"] for r in res.data["blocks"]}
+        assert rows == {"월요일만": False, "일요일만": True}
+
+    def test_recurring_occurrence_uses_the_rule_timezone(self, alice, place):
+        """반복 회차는 규칙 시간대에 놓인다. "월 08:00(서울)" 회차는 프로필을 바꿔도 월요일이다."""
+        from apps.events.models import EventRecurrence
+
+        alice.profile.timezone = "America/Los_Angeles"
+        alice.profile.save()
+        make_block(alice, "평일", weekdays=[0, 1, 2, 3, 4])
+        start = datetime(2026, 9, 21, 8, 0, tzinfo=KST)
+        rule = EventRecurrence.objects.create(
+            user=alice, start_at=start, timezone="Asia/Seoul", weekdays=[0], place=place,
+        )
+        event = Event.objects.create(
+            user=alice, title="반복", place=place, start_at=start,
+            recurrence=rule, recurrence_date=start.date(),
+        )
+
+        res = client_for(alice).get(f"/api/events/{event.pk}/blocks")
+
+        assert res.data["blocks"][0]["checked"] is True
+
+    def test_explicit_check_beats_the_weekday(self, alice, place, stub_route):
+        weekend = make_block(alice, "주말 운동", 55, 65, weekdays=[5, 6])
+        monday = Event.objects.create(user=alice, title="수업", start_at=self.MONDAY, place=place)
+
+        res = client_for(alice).put(
+            f"/api/events/{monday.pk}/blocks",
+            {"selections": [{"block": weekend.pk, "checked": True}]},
+            format="json",
+        )
+
+        assert res.status_code == 200
+        assert res.data["alarm_plan"]["prep_minutes"] >= 55
+
+    def test_changing_the_days_recomputes_upcoming_alarms(self, alice, place, stub_route):
+        from django.utils import timezone as dj_tz
+
+        from apps.planning import services
+
+        start = (dj_tz.now() + timedelta(days=2)).replace(hour=9, minute=0, second=0, microsecond=0)
+        day = start.astimezone(KST).weekday()
+        block = make_block(alice, "긴 준비", 55, 65, weekdays=[(day + 1) % 7])
+        event = Event.objects.create(user=alice, title="수업", start_at=start, place=place)
+        assert services.compute_and_store(event).prep_minutes < 55
+
+        res = client_for(alice).patch(
+            f"{BLOCKS_URL}/{block.pk}", {"weekdays": [day, (day + 1) % 7]}, format="json"
+        )
+
+        assert res.status_code == 200
+        event.alarm_plan.refresh_from_db()
+        assert event.alarm_plan.prep_minutes >= 55

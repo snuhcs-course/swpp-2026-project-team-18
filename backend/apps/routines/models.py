@@ -28,11 +28,38 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import F, Q, Value
 
 # 블록 하나의 상한. 아침 루틴의 항목이 8시간을 넘을 수는 없다. 상한이 없으면
 # 실수로 큰 값이 들어가 알람이 며칠 전으로 계산된다.
 MAX_BLOCK_MINUTES = 480
+
+# 블록을 하는 요일의 기본값. 월=0 … 일=6(`date.weekday()`, 반복 일정 `weekdays` 와 같다).
+ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6]
+
+
+def all_weekdays() -> list[int]:
+    return list(ALL_WEEKDAYS)
+
+
+def event_day(event):
+    """일정 시작의 현지 날짜. 블록 요일을 이 날로 본다.
+
+    반복 회차는 회차를 놓은 규칙의 시간대(`EventRecurrence.timezone`)다. "월 08:00" 반복은 프로필 시간대를
+    바꿔도 월요일 회차다. 나머지는 일정 주인의 프로필 시간대다. (Partly AI-generated (Claude))
+    """
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    from apps.events.alarms import user_timezone
+
+    tz = None
+    if getattr(event, "recurrence_id", None) is not None:
+        try:
+            tz = ZoneInfo(event.recurrence.timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            tz = None
+    return event.start_at.astimezone(tz or user_timezone(event.user)).date()
+
 
 # precondition 사슬을 따라갈 때의 최대 깊이. 순환을 clean() 에서 막지만,
 # 이미 저장된 데이터가 순환일 수도 있으므로 계산부에도 상한을 둔다.
@@ -92,6 +119,17 @@ class RoutineBlock(models.Model):
 
     # 새 일정에 기본으로 포함할지. 사용자가 일정마다 체크를 바꿀 수 있다.
     included_by_default = models.BooleanField("기본 포함", default=True)
+    # Partly AI-generated (Claude) — 알파 테스트 12-01 "아침 루틴 적을 때 무슨 요일에 할지를 체크". 이 블록을
+    # 하는 요일(월=0 … 일=6). 그 요일 일정에서만 기본으로 포함한다([included_on]). 일정마다 바꾼 체크
+    # (`EventBlockSelection`)가 먼저다. 기본값은 매일이다 — 이 칸 전 블록과 구버전 앱이 만든 블록은 전처럼
+    # 매일 포함된다. 빈 목록이면 어느 요일에도 기본으로 넣지 않는다.
+    weekdays = models.JSONField(
+        "하는 요일",
+        default=all_weekdays,
+        blank=True,
+        # `prep_breakdown` 과 같은 이유로 파이썬 리스트를 `Value` 로 넘긴다(문자열 "[...]" 가 아니다).
+        db_default=Value(ALL_WEEKDAYS, output_field=models.JSONField()),
+    )
 
     order = models.PositiveSmallIntegerField("정렬 순서", default=0)
 
@@ -130,6 +168,17 @@ class RoutineBlock(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.default_min_minutes}~{self.default_max_minutes}분)"
+
+    def included_on(self, day) -> bool:
+        """`day`(일정의 현지 날짜) 일정에 이 블록을 기본으로 넣는가. 일정별 체크가 없을 때의 값이다.
+
+        요일 칸이 목록이 아니면(손으로 고친 행 등) 매일로 본다. (Partly AI-generated (Claude))
+        """
+        if not self.included_by_default:
+            return False
+        if not isinstance(self.weekdays, list):
+            return True
+        return day.weekday() in self.weekdays
 
     def clean(self):
         """선행 블록의 소유권과 순환을 검증한다.

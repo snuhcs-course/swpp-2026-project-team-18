@@ -52,7 +52,7 @@ from functools import cached_property
 from django.db.models import QuerySet
 from django.utils import timezone as dj_tz
 
-from apps.routines.models import RoutineBlock
+from apps.routines.models import RoutineBlock, event_day
 
 from . import distributions as dist
 from .prep_observations import within_expected
@@ -176,8 +176,8 @@ def block_distribution(
 def _selected_blocks(event, blocks: QuerySet[RoutineBlock] | None = None) -> list[RoutineBlock]:
     """이 일정에 포함되는 블록 목록.
 
-    `EventBlockSelection` 에 행이 있으면 그 값을, 없으면
-    `included_by_default` 를 따른다.
+    `EventBlockSelection` 에 행이 있으면 그 값을, 없으면 `included_by_default` 와 블록의 요일
+    (`RoutineBlock.included_on`, 12-01)을 따른다.
     """
     if blocks is None:
         blocks = RoutineBlock.objects.filter(user_id=event.user_id).order_by("order", "id")
@@ -188,7 +188,8 @@ def _selected_blocks(event, blocks: QuerySet[RoutineBlock] | None = None) -> lis
     overrides = {
         sel.block_id: sel.checked for sel in event.block_selections.all()
     }
-    return [b for b in blocks if overrides.get(b.pk, b.included_by_default)]
+    day = event_day(event)
+    return [b for b in blocks if overrides.get(b.pk, b.included_on(day))]
 
 
 def _parallel_finish(

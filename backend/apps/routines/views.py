@@ -33,7 +33,7 @@ from apps.planning import refresh as planning_refresh
 from apps.planning import services as planning_services
 from apps.planning.models import PlanRevision
 
-from .models import BlockObservation, EventBlockSelection, RoutineBlock
+from .models import BlockObservation, EventBlockSelection, RoutineBlock, event_day
 from .serializers import (
     BlockObservationBatchSerializer,
     BlockSelectionBulkSerializer,
@@ -124,7 +124,7 @@ class EventBlockSelectionView(APIView):
         # **요청자 소유 일정만.** 남의 일정 id 로 블록 구성을 읽거나 바꿀 수
         # 없어야 한다.
         return get_object_or_404(
-            Event.objects.select_related("user__profile", "place", "tag"),
+            Event.objects.select_related("user__profile", "place", "tag", "recurrence"),
             pk=event_id,
             user=request.user,
         )
@@ -144,11 +144,12 @@ class EventBlockSelectionView(APIView):
             for sel in EventBlockSelection.objects.filter(event=event)
         }
 
+        day = event_day(event)
         rows = []
         for b in blocks:
             data = RoutineBlockSerializer(b, context={"request": request}).data
-            # 이 일정에서 실제로 포함되는지. 행이 없으면 기본값을 따른다.
-            data["checked"] = overrides.get(b.pk, b.included_by_default)
+            # 이 일정에서 실제로 포함되는지. 행이 없으면 기본값(기본 포함 + 그 요일, 12-01)을 따른다.
+            data["checked"] = overrides.get(b.pk, b.included_on(day))
             # 사용자가 이 일정에서 명시적으로 바꿨는지. 화면이 "기본값" 과
             # "직접 바꿈" 을 구분해 표시할 수 있다.
             data["explicit"] = b.pk in overrides

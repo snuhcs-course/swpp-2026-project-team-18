@@ -54,6 +54,7 @@ class RoutineBlockSerializer(serializers.ModelSerializer):
             "drop_cost",
             "parallelizable",
             "included_by_default",
+            "weekdays",
             "order",
             "observation_count",
             "observed_mean_minutes",
@@ -78,6 +79,18 @@ class RoutineBlockSerializer(serializers.ModelSerializer):
     def get_observed_mean_minutes(self, obj) -> float | None:
         value = getattr(obj, "obs_mean", None)
         return round(value, 1) if value is not None else None
+
+    def validate_weekdays(self, value):
+        """하는 요일(12-01). 월=0 … 일=6 정수 목록. 겹친 값은 하나로, 순서는 요일 순으로 저장한다.
+
+        빈 목록은 받는다(어느 요일에도 기본으로 넣지 않는다). 참·거짓은 정수가 아니다 — 파이썬에서
+        `True == 1` 이라 그대로 두면 `[true]` 가 화요일이 된다. (Partly AI-generated (Claude))
+        """
+        if not isinstance(value, list) or any(
+            isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6 for day in value
+        ):
+            raise serializers.ValidationError("요일은 0(월)부터 6(일)까지의 숫자 목록으로 보내 주세요.")
+        return sorted(set(value))
 
     def validate_name(self, value):
         """같은 사용자의 블록 이름 중복을 막는다.

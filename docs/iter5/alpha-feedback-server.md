@@ -128,3 +128,38 @@
 - 이후 회차의 바뀐 시각은 목록(`GET /api/events`)의 각 회차 `alarm_plan.user_alarm_at`으로 온다. 기기 알람은 지금처럼 `effective_alarm_at`으로 건다.
 
 테스트: `apps/events/tests/test_recurrence_alarm_time.py`.
+
+## 4. 루틴 블록의 요일
+
+피드백(부수): "아침 루틴 적을 때 무슨 요일에 할지를 체크하면 자동으로 계산되니깐 좀 더 편리할 듯".
+
+루틴 블록에 **`weekdays`** 를 더했다(`RoutineBlock.weekdays`, 마이그레이션 `routines.0002`). 값은 하는 요일의 숫자 목록이다(월=0 … 일=6, 반복 일정 `repeat_weekdays`와 같은 번호).
+
+| 값 | 뜻 |
+| --- | --- |
+| 기본 `[0,1,2,3,4,5,6]` | 매일. 이 칸 전에 만든 블록과 구버전 앱이 만든 블록도 이 값이라 전과 같다 |
+| `[0,1,2,3,4]` | 평일 일정에서만 기본으로 포함 |
+| `[]` | 어느 요일에도 기본으로 넣지 않음 |
+
+- 일정에 이 블록이 들어가는지는 다음 순서로 정한다(`RoutineBlock.included_on`). 알람 계산(`_selected_blocks`)과 일정별 블록 화면(`GET /api/events/{id}/blocks`의 `checked`)이 같은 규칙을 쓴다.
+  1. 일정마다 직접 바꾼 체크(`EventBlockSelection`, `explicit: true`)가 있으면 그것을 따른다.
+  2. 없으면 **기본 포함(`included_by_default`)이고 그 일정의 요일이 `weekdays`에 있을 때** 넣는다.
+- 요일은 일정 시작을 현지 시각으로 바꾼 날의 요일이다. 반복 회차는 **회차를 놓는 규칙의 시간대**(`EventRecurrence.timezone`)를 쓴다. "월 08:00" 반복은 프로필 시간대를 바꿔도 월요일 회차다. 그 밖의 일정은 **프로필 시간대**를 쓴다.
+- 저장은 겹친 값을 하나로 줄이고 요일 순으로 한다.
+- 0~6 밖의 수, 숫자가 아닌 값, 참·거짓, 목록이 아닌 값은 400 `weekdays`다.
+- 블록을 고치면(요일 포함) 전처럼 앞으로의 알람을 경로 조회 없이 다시 계산한다(`refresh_upcoming`, ROUTINE).
+
+**한계(후속).** GPS 출발 기준 준비 표본(`prep_observations`)은 요일과 관계없이 모든 아침을 한데 모은다. 그런데 그 표본이 블록 추정보다 앞선다. 그래서 GPS 기록이 쌓인 사용자는 요일별 차이가 줄어든다. 리뷰에서 잰 값은 다음과 같다.
+
+| 조건 | 주말 준비 시간 |
+| --- | --- |
+| 평일 블록 40분, 주말 블록 55분, GPS 기록 없음 | 55분 |
+| 같은 블록, 40분 안팎인 GPS 아침 10번 | 43.5분 |
+
+일정마다 직접 체크한 블록도 원래 같은 문제가 있었다. 고치려면 GPS 표본을 그날 고른 블록 합과의 차이로 보정하는 식으로 학습을 바꿔야 한다. 이번 범위 밖이다.
+
+**앱(김진호).**
+- 루틴 편집 화면에 요일 체크를 두고 `PATCH /api/routines/blocks/{id}` `{"weekdays": [...]}`로 보낸다.
+- 일정 없이 블록 합을 보이는 곳(루틴 편집의 "더하면 N분", `RoutineRepository`의 `checked ?: includedByDefault`)은 요일을 모른다. 요일별 합을 보이려면 같은 규칙(기본 포함 + 그 요일)으로 센다.
+
+테스트: `apps/routines/tests/test_api.py` `TestBlockWeekdays`.
