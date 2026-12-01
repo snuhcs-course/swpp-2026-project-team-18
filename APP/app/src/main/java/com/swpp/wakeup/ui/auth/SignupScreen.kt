@@ -22,6 +22,10 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -322,36 +326,56 @@ internal fun TermsAgreementRow(
     /** 소셜 처음 가입 화면도 같은 줄을 쓴다(Figma ⑦ 변형 `495:9`) */
     tag: String = "signup_terms",
 ) {
-    Row(
-        modifier = modifier
-            .testTag(tag)
-            .fillMaxWidth()
-            .toggleable(
-                value = checked,
+    // 약관 본문 보기(ONE store 재검증 11-28). 가입 전에 무엇을 모으는지 읽을 수 있어야 한다.
+    var opened by remember { mutableStateOf<TermsDocument?>(null) }
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .testTag(tag)
+                .fillMaxWidth()
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Checkbox,
+                    onValueChange = onCheckedChange
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 줄 전체가 눌리므로 체크박스 자체의 클릭은 끈다(onCheckedChange = null).
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
                 enabled = enabled,
-                role = Role.Checkbox,
-                onValueChange = onCheckedChange
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // 줄 전체가 눌리므로 체크박스 자체의 클릭은 끈다(onCheckedChange = null).
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled,
-            colors = CheckboxDefaults.colors(
-                checkedColor = JitColor.Accent,
-                uncheckedColor = JitColor.TextSecondary,
-                checkmarkColor = JitColor.Bg
+                colors = CheckboxDefaults.colors(
+                    checkedColor = JitColor.Accent,
+                    uncheckedColor = JitColor.TextSecondary,
+                    checkmarkColor = JitColor.Bg
+                )
             )
-        )
-        Spacer(Modifier.width(9.dp))
-        Text(
-            text = stringResource(R.string.signup_terms),
-            color = JitColor.TextPrimary,
-            fontSize = 12.sp
-        )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text = stringResource(R.string.signup_terms),
+                color = JitColor.TextPrimary,
+                fontSize = 12.sp
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(36.dp))
+            TermsDocument.entries.forEach { document ->
+                TextButton(
+                    onClick = { opened = document },
+                    modifier = Modifier.testTag("${tag}_view_${document.name.lowercase()}"),
+                ) {
+                    Text(
+                        text = "${document.title} 보기",
+                        color = JitColor.Accent,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
     }
+    opened?.let { TermsDetailDialog(document = it, onDismiss = { opened = null }) }
 }
 
 // Partly AI-generated (Claude)

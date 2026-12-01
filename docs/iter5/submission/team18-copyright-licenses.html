@@ -1,0 +1,79 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>Team 18 JustInTime 저작권·라이선스</title>
+<style>
+@page{size:A4;margin:16mm 14mm}
+body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:9.5pt;color:#111;line-height:1.45}
+h1{font-size:16pt;margin:0 0 4px}h2{font-size:11.5pt;margin:16px 0 6px;border-bottom:1.5px solid #333;padding-bottom:2px}
+.meta{color:#555;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;margin-bottom:4px;page-break-inside:auto}
+tr{page-break-inside:avoid}
+th,td{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left}
+th{background:#f0f0f0;font-weight:600}
+td:nth-child(1){width:23%}td:nth-child(2){width:27%;word-break:break-all}td:nth-child(3){width:17%}
+.note{color:#444;font-size:8.8pt}
+</style></head><body>
+<h1>JustInTime 저작권·라이선스 목록</h1>
+<div class="meta">Team 18 · Android 앱 패키지 <b>com.swpp.wakeup</b> · ONE store 등록 버전 0.16.0(17), 업데이트 0.17.0(18)</div>
+
+<h2>1. 이미지</h2>
+<table><tr><th>항목명</th><th>출처</th><th>라이선스</th><th>앱에서 사용한 위치</th></tr>
+<tr><td>앱 아이콘(링과 점), 테마 아이콘, 스플래시 마크</td><td>직접 제작 (팀원 제작, 벡터 XML)</td><td>직접 제작</td><td>런처 아이콘, 스플래시 화면, 앱 상단 로고</td></tr>
+<tr><td>알림 아이콘, 카드 배경·점 도형</td><td>직접 제작 (벡터·도형 XML)</td><td>직접 제작</td><td>알람 알림, 홈·알람 카드 배경</td></tr>
+<tr><td>지도 이미지</td><td>카카오 지도 정적 지도 API (https://dapi.kakao.com/v2/maps/staticmap)</td><td>Kakao Developers 이용약관 (카카오 CI 표시 유지)</td><td>알람 결정 화면 경로 지도, 경로 후보 지도, 장소 선택 지도. 원본 응답의 카카오 CI를 화면 좌하단에 그대로 표시</td></tr>
+</table>
+
+<h2>2. 폰트 · 음원 · 영상</h2>
+<table><tr><th>항목명</th><th>출처</th><th>라이선스</th><th>앱에서 사용한 위치</th></tr>
+<tr><td>폰트</td><td>기기 시스템 기본 글꼴 사용, 앱에 폰트 파일 포함 안 함</td><td>해당 없음</td><td>전체 화면</td></tr>
+<tr><td>알람음</td><td>기기에 설정된 기본 알람음·벨소리(Android RingtoneManager), 앱에 음원 파일 포함 안 함</td><td>해당 없음</td><td>알람 울림</td></tr>
+<tr><td>영상</td><td>사용하지 않음</td><td>해당 없음</td><td>-</td></tr>
+</table>
+
+<h2>3. 코드</h2>
+<table><tr><th>항목명</th><th>출처</th><th>라이선스</th><th>앱에서 사용한 위치</th></tr>
+<tr><td>Android 앱 · 서버 소스 코드</td><td>직접 제작 (Team 18 저장소 snuhcs-course/swpp-2026-project-team-18). 일부는 AI 코딩 도구의 도움을 받아 작성함</td><td>직접 제작</td><td>앱 전체, 서버 전체</td></tr>
+</table>
+
+<h2>4. 앱(Android) 라이브러리</h2>
+<table><tr><th>항목명 (버전)</th><th>출처</th><th>라이선스</th><th>앱에서 사용한 위치</th></tr>
+<tr><td>AndroidX Core, AppCompat, Activity, ConstraintLayout, Lifecycle</td><td>Google, https://developer.android.com/jetpack/androidx</td><td>Apache License 2.0</td><td>앱 기본 구조, 화면 생명주기</td></tr>
+<tr><td>Jetpack Compose (BOM 2026.09.00), Material 3</td><td>Google, https://developer.android.com/jetpack/compose</td><td>Apache License 2.0</td><td>모든 화면 UI</td></tr>
+<tr><td>Material Components for Android (1.14.0)</td><td>Google, https://github.com/material-components/material-components-android</td><td>Apache License 2.0</td><td>테마, 일부 UI 요소</td></tr>
+<tr><td>Room (2.8.5)</td><td>Google, https://developer.android.com/jetpack/androidx/releases/room</td><td>Apache License 2.0</td><td>오프라인 캐시</td></tr>
+<tr><td>WorkManager (2.11.2)</td><td>Google, https://developer.android.com/jetpack/androidx/releases/work</td><td>Apache License 2.0</td><td>백그라운드 동기화, 알람 갱신</td></tr>
+<tr><td>Credential Manager (1.6.0)</td><td>Google, https://developer.android.com/jetpack/androidx/releases/credentials</td><td>Apache License 2.0</td><td>구글 로그인</td></tr>
+<tr><td>Sign in with Google (googleid 1.1.1)</td><td>Google, https://developer.android.com/identity/sign-in/credential-manager-siwg</td><td>Android Software Development Kit License Agreement</td><td>구글 로그인</td></tr>
+<tr><td>Google Play services Location (21.3.0)</td><td>Google, https://developers.google.com/android/guides/overview</td><td>Android Software Development Kit License Agreement</td><td>출발·도착 판정용 위치 측정</td></tr>
+<tr><td>Firebase Cloud Messaging, Firebase Crashlytics (BOM 34.19.0)</td><td>Google, https://github.com/firebase/firebase-android-sdk</td><td>Apache License 2.0 (서비스 이용은 Firebase 약관)</td><td>푸시 알림, 오류 보고</td></tr>
+<tr><td>Kotlin 표준 라이브러리, kotlinx.coroutines (1.9.0)</td><td>JetBrains, https://github.com/Kotlin/kotlinx.coroutines</td><td>Apache License 2.0</td><td>앱 전체 (비동기 처리)</td></tr>
+<tr><td>Retrofit, converter-gson (2.11.0)</td><td>Square, https://github.com/square/retrofit</td><td>Apache License 2.0</td><td>서버 API 통신</td></tr>
+<tr><td>Gson</td><td>Google, https://github.com/google/gson</td><td>Apache License 2.0</td><td>서버 응답 JSON 변환</td></tr>
+<tr><td>OkHttp, logging-interceptor (4.12.0)</td><td>Square, https://github.com/square/okhttp</td><td>Apache License 2.0</td><td>HTTP 통신</td></tr>
+<tr><td>Kakao SDK v2-user (2.26.0)</td><td>Kakao, https://developers.kakao.com/docs/latest/ko/android/getting-started</td><td>Apache License 2.0 (서비스 이용은 Kakao Developers 약관)</td><td>카카오 로그인</td></tr>
+</table>
+<p class="note">테스트에만 쓰는 라이브러리(JUnit 4: EPL 1.0, Espresso·UI Automator·AndroidX Test: Apache 2.0, JaCoCo: EPL 2.0)는 배포 앱에 포함되지 않는다.</p>
+
+<h2>5. 서버(백엔드) 라이브러리</h2>
+<table><tr><th>항목명 (버전)</th><th>출처</th><th>라이선스</th><th>앱에서 사용한 위치</th></tr>
+<tr><td>Django (5.2.16)</td><td>https://www.djangoproject.com</td><td>BSD 3-Clause</td><td>서버 전체</td></tr>
+<tr><td>Django REST framework (3.18.1)</td><td>https://www.django-rest-framework.org</td><td>BSD 3-Clause</td><td>서버 API</td></tr>
+<tr><td>djangorestframework-simplejwt (5.3.1)</td><td>https://github.com/jazzband/djangorestframework-simplejwt</td><td>MIT</td><td>로그인 토큰</td></tr>
+<tr><td>django-cors-headers (4.9.0)</td><td>https://github.com/adamchainz/django-cors-headers</td><td>MIT</td><td>서버 설정</td></tr>
+<tr><td>requests (2.32.5)</td><td>https://github.com/psf/requests</td><td>Apache License 2.0</td><td>외부 API 호출</td></tr>
+<tr><td>PyJWT (2.15.1), cryptography (50.0.2)</td><td>https://github.com/jpadilla/pyjwt, https://github.com/pyca/cryptography</td><td>MIT / Apache 2.0·BSD 이중 라이선스</td><td>소셜 로그인 토큰 검증</td></tr>
+<tr><td>python-dotenv (1.0.1), dj-database-url (2.3.0)</td><td>https://github.com/theskumar/python-dotenv, https://github.com/jazzband/dj-database-url</td><td>BSD 3-Clause / BSD 2-Clause</td><td>서버 설정</td></tr>
+<tr><td>psycopg (3.2.3)</td><td>https://www.psycopg.org</td><td>LGPL 3.0</td><td>데이터베이스 연결</td></tr>
+<tr><td>gunicorn (23.0.0), whitenoise (6.8.2)</td><td>https://gunicorn.org, https://github.com/evansd/whitenoise</td><td>MIT</td><td>서버 실행, 정적 파일</td></tr>
+</table>
+
+<h2>6. 외부 API · 데이터</h2>
+<table><tr><th>항목명</th><th>출처</th><th>라이선스</th><th>앱에서 사용한 위치</th></tr>
+<tr><td>카카오 로컬 API (장소·주소 검색, 좌표→주소)</td><td>Kakao, https://dapi.kakao.com/v2/local</td><td>Kakao Developers 이용약관</td><td>장소 검색, 출발지·도착지 선택</td></tr>
+<tr><td>카카오 길찾기 (대중교통·도보·자전거)</td><td>Kakao, https://dapi.kakao.com/v2/routing</td><td>Kakao Developers 이용약관</td><td>경로 후보, 이동 시간 계산</td></tr>
+<tr><td>카카오모빌리티 길찾기 API (자동차)</td><td>Kakao Mobility, https://apis-navi.kakaomobility.com</td><td>Kakao Developers 이용약관</td><td>자동차 경로, 이동 시간 계산</td></tr>
+<tr><td>서울시 지하철 실시간 도착정보</td><td>서울 열린데이터광장, http://swopenapi.seoul.go.kr</td><td>서울 열린데이터광장 이용약관</td><td>경로 화면의 지하철 실시간 도착</td></tr>
+<tr><td>서울시 버스 도착정보</td><td>서울특별시 버스정보 API (공공데이터포털), http://ws.bus.go.kr</td><td>공공데이터포털 이용허락범위 제한 없음</td><td>경로 화면의 버스 실시간 도착</td></tr>
+<tr><td>기상청 단기예보 조회서비스</td><td>기상청 (공공데이터포털·기상청 API허브), https://apis.data.go.kr, https://apihub.kma.go.kr</td><td>공공데이터포털 이용허락범위 제한 없음</td><td>날씨에 따른 이동 시간 보정</td></tr>
+<tr><td>OpenAI API</td><td>OpenAI, https://api.openai.com</td><td>OpenAI 이용약관 (생성 결과물의 권리는 이용자에게 있음)</td><td>주간 리포트 문장 요약</td></tr>
+<tr><td>카카오 로그인 · Google 로그인</td><td>https://kauth.kakao.com, https://accounts.google.com</td><td>Kakao Developers 이용약관 / Google API 서비스 약관</td><td>소셜 로그인</td></tr>
+</table>
+</body></html>

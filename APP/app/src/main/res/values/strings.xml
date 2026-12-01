@@ -34,7 +34,7 @@
 
     <string name="signup_rule_length">8자 이상</string>
     <string name="signup_rule_mix">영문과 숫자를 함께 포함</string>
-    <string name="signup_terms">이용약관 및 개인정보처리방침에 동의</string>
+    <string name="signup_terms">[필수] 이용약관 및 개인정보 수집·이용에 동의</string>
 
     <!-- 로그인·가입 성공 후 홈에서 한 번 보여준다 -->
     <string name="auth_welcome">%1$s님 반가워요</string>

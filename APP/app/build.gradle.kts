@@ -141,7 +141,10 @@ android {
         //          정시 확률(서버 risk-options 수정과 함께)
         //   0.16.0 알파 후보 · ONE store 첫 업로드(main 9496202 + 이 줄, 11-20). 팀 릴리스 키로
         //          서명하는 첫 빌드. 문제 신고, 시스템 뒤로 가기, 토큰 갱신 교착 수정 포함
+        //   0.17.0 ONE store 첫 업데이트(c3ea88f + 버전, 11-26, 코드 18). 가입 약관 본문이 없어 반려
+        //   0.17.1 ONE store 재검증(c3ea88f + 약관 본문 보기, 11-28, 코드 19). Iteration 5 는 빠졌다
         // Iteration 5 FE 후보. 좌표 없는 관측을 받는 서버를 먼저 배포해야 해요.
+        // ONE store 에는 0.17.1 이 이미 versionCode 19 로 올라갔다. 이 빌드를 올릴 때는 20 이상으로 올린다.
         versionName = "0.18.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

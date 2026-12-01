@@ -1,0 +1,152 @@
+{
+ "generated_at": "2026-11-24T23:26:58.390242+09:00",
+ "users_counted": 43,
+ "excluded_late_on": [
+  "2026-10-31"
+ ],
+ "excluded_events": 1,
+ "users_with_prep_samples": 1,
+ "users_with_travel_samples": 1,
+ "prep": {
+  "n": 8,
+  "mae_learned": 20.49,
+  "mae_baseline_onboarding": 34.16
+ },
+ "travel": {
+  "n": 7,
+  "mae_learned": 11.48,
+  "mae_baseline_kakao": 4.23
+ },
+ "on_time": {
+  "n": 48,
+  "rate": 0.85
+ },
+ "calibration": {
+  "n": 8,
+  "buckets": [
+   {
+    "bucket": "90-95%",
+    "n": 1,
+    "predicted": 0.94,
+    "actual": 1.0
+   },
+   {
+    "bucket": "95-100%",
+    "n": 7,
+    "predicted": 0.994,
+    "actual": 1.0
+   }
+  ],
+  "max_gap": 0.06
+ },
+ "weekly": {
+  "2026-W43": {
+   "prep_learned": {
+    "n": 2,
+    "mae": 53.8
+   },
+   "prep_base": {
+    "n": 2,
+    "mae": 58.8
+   },
+   "travel_learned": {
+    "n": 1,
+    "mae": 4.29
+   },
+   "travel_raw": {
+    "n": 1,
+    "mae": 2.29
+   }
+  },
+  "2026-W44": {
+   "prep_learned": {
+    "n": 2,
+    "mae": 9.05
+   },
+   "prep_base": {
+    "n": 2,
+    "mae": 40.55
+   },
+   "travel_learned": {
+    "n": 2,
+    "mae": 6.23
+   },
+   "travel_raw": {
+    "n": 2,
+    "mae": 2.73
+   }
+  },
+  "2026-W45": {
+   "prep_learned": {
+    "n": 1,
+    "mae": 6.4
+   },
+   "prep_base": {
+    "n": 1,
+    "mae": 15.4
+   },
+   "travel_learned": {
+    "n": 1,
+    "mae": 0.46
+   },
+   "travel_raw": {
+    "n": 1,
+    "mae": 1.46
+   }
+  },
+  "2026-W46": {
+   "prep_learned": {
+    "n": 1,
+    "mae": 0.9
+   },
+   "prep_base": {
+    "n": 1,
+    "mae": 6.9
+   },
+   "travel_learned": {
+    "n": 1,
+    "mae": 21.88
+   },
+   "travel_raw": {
+    "n": 1,
+    "mae": 11.12
+   }
+  },
+  "2026-W47": {
+   "prep_learned": {
+    "n": 1,
+    "mae": 27.1
+   },
+   "prep_base": {
+    "n": 1,
+    "mae": 47.1
+   },
+   "travel_learned": {
+    "n": 1,
+    "mae": 38.44
+   },
+   "travel_raw": {
+    "n": 1,
+    "mae": 6.44
+   }
+  },
+  "2026-W48": {
+   "prep_learned": {
+    "n": 1,
+    "mae": 3.8
+   },
+   "prep_base": {
+    "n": 1,
+    "mae": 5.2
+   },
+   "travel_learned": {
+    "n": 1,
+    "mae": 2.83
+   },
+   "travel_raw": {
+    "n": 1,
+    "mae": 2.83
+   }
+  }
+ }
+}

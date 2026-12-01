@@ -1,0 +1,519 @@
+{
+  "base": "https://justintime-api.onrender.com",
+  "started": "2026-11-22T11:39:04+09:00",
+  "health": {
+    "ok": true,
+    "version": "0.21.0",
+    "realtime": {
+      "subway": true,
+      "bus": true
+    },
+    "social": {
+      "kakao": true,
+      "google": true
+    }
+  },
+  "accounts": [
+    "depcheck_e2e_93913204@example.com",
+    "depcheck_e2e_c75e8dfa@example.com"
+  ],
+  "summary": {
+    "ok": 55,
+    "fail": 11,
+    "skip": 1
+  },
+  "results": [
+    {
+      "at": "health",
+      "label": "health 200",
+      "result": "OK",
+      "note": "status=200 {\"ok\": true, \"version\": \"0.21.0\", \"realtime\": {\"subway\": true, \"bus\": true}, \"social\": {\"kakao\": true, \"google\": true}}"
+    },
+    {
+      "at": "health",
+      "label": "서버 버전 0.21.0 (0.22.0 이상이면 back-iter4 배포됨)",
+      "result": "FAIL",
+      "note": "version=0.21.0"
+    },
+    {
+      "at": "AT-41",
+      "label": "소셜 로그인 키 설정 (kakao · google)",
+      "result": "OK",
+      "note": "social={'kakao': True, 'google': True}"
+    },
+    {
+      "at": "setup",
+      "label": "테스트 계정 가입 201",
+      "result": "OK",
+      "note": ""
+    },
+    {
+      "at": "setup",
+      "label": "집 · 준비 시간 저장 200",
+      "result": "OK",
+      "note": "status=200 {\"home_lat\": 37.484267, \"home_lng\": 126.929745, \"home_label\": \"신림역\", \"has_home\": true, \"default_tau\": 0.9, \"onboarding_prep_min\": 30, \"shadow_started_at\": null, \"timezone\": \"Asia/Seoul\", \"intro_seen_a"
+    },
+    {
+      "at": "AT-61",
+      "label": "intro_seen_at 저장 200",
+      "result": "OK",
+      "note": "status=200 {\"home_lat\": 37.484267, \"home_lng\": 126.929745, \"home_label\": \"신림역\", \"has_home\": true, \"default_tau\": 0.9, \"onboarding_prep_min\": 30, \"shadow_started_at\": null, \"timezone\": \"Asia/Seoul\", \"intro_seen_a"
+    },
+    {
+      "at": "AT-61",
+      "label": "안내 칸만 바꾸면 알람 다시 계산 안 함 (recomputed_plans 0)",
+      "result": "OK",
+      "note": "0"
+    },
+    {
+      "at": "AT-61",
+      "label": "다시 읽어도 intro_seen_at 유지 (다른 기기에서도 안 보임)",
+      "result": "OK",
+      "note": "{\"home_lat\": 37.484267, \"home_lng\": 126.929745, \"home_label\": \"신림역\", \"has_home\": true, \"default_tau\": 0.9, \"onboarding_prep_min\": 30, \"shadow_started_at\": null, \"timezone\": \"Asia/Seoul\", \"intro_seen_a"
+    },
+    {
+      "at": "AT-61",
+      "label": "시각이 아닌 값 400",
+      "result": "OK",
+      "note": "status=400"
+    },
+    {
+      "at": "setup",
+      "label": "경로 후보 200 (카카오 키 동작)",
+      "result": "OK",
+      "note": "status=200 {\"origin\": {\"label\": \"신림역\", \"lat\": 37.484267, \"lng\": 126.929745}, \"results\": [{\"key\": \"car\", \"kind\": \"car\", \"mode\": \"자동차\", \"minutes\": 13, \"distance_m\": 4267, \"transfers\": 0, \"fare\": 7400, \"detail\": \"택"
+    },
+    {
+      "at": "setup",
+      "label": "일정 생성 201",
+      "result": "OK",
+      "note": "status=201 {\"id\": 210, \"title\": \"E2E 확인 일정\", \"start_at\": \"2026-11-24T10:00:00+09:00\", \"source\": \"manual\", \"external_id\": null, \"recurrence_id\": null, \"recurrence_date\": null, \"repeat_weekdays\": [], \"place\": {\"id"
+    },
+    {
+      "at": "setup",
+      "label": "알람 계획 status=ok",
+      "result": "OK",
+      "note": "status=ok {\"status\": \"ok\", \"status_label\": \"알람을 계산했어요\", \"alarm_at\": \"2026-11-24T08:57:00+09:00\", \"depart_by\": \"2026-11-24T09:36:00+09:00\", \"arrive_at\": \"2026-11-24T09:55:00+09:00\", \"prep_minutes\": 39, \"travel_m"
+    },
+    {
+      "at": "AT-53",
+      "label": "같은 client_request_id 재전송 → 200 · 같은 일정",
+      "result": "OK",
+      "note": "status=200 id=210"
+    },
+    {
+      "at": "AT-66",
+      "label": "새 일정은 확인 전 (alarm_confirmed false)",
+      "result": "OK",
+      "note": "False"
+    },
+    {
+      "at": "AT-65",
+      "label": "울릴 시각 = 추천 시각, alarm_source recommended",
+      "result": "OK",
+      "note": "source=recommended eff=2026-11-24T08:57:00+09:00 rec=2026-11-24T08:57:00+09:00"
+    },
+    {
+      "at": "0.22.0",
+      "label": "alarm_plan 에 effective_prep_minutes",
+      "result": "FAIL",
+      "note": "keys=['alarm_at', 'alarm_confirmed', 'alarm_confirmed_at', 'alarm_proposal', 'alarm_source', 'alt_faster_minutes', 'alt_route_key', 'alt_route_label', 'alt_route_path', 'arrive_at', 'buffer_minutes', 'buffer_source', 'computed_at', 'confidence_basis', 'depart_by', 'effective_alarm_at', 'effective_on_time_probability', 'on_time_probability', 'prep_breakdown', 'prep_minutes', 'prep_source', 'recommended_alarm_at', 'route_choice_honored', 'route_detail', 'route_distance_m', 'route_key', 'route_path', 'route_summary', 'status', 'status_label', 'tau_used', 'total_minutes', 'travel_minutes', 'travel_mode', 'travel_sample_count', 'travel_time_source', 'user_alarm_at', 'user_alarm_probability', 'user_alarm_reason']"
+    },
+    {
+      "at": "0.22.0",
+      "label": "alarm_plan 에 prep_margin_minutes",
+      "result": "FAIL",
+      "note": "keys=['alarm_at', 'alarm_confirmed', 'alarm_confirmed_at', 'alarm_proposal', 'alarm_source', 'alt_faster_minutes', 'alt_route_key', 'alt_route_label', 'alt_route_path', 'arrive_at', 'buffer_minutes', 'buffer_source', 'computed_at', 'confidence_basis', 'depart_by', 'effective_alarm_at', 'effective_on_time_probability', 'on_time_probability', 'prep_breakdown', 'prep_minutes', 'prep_source', 'recommended_alarm_at', 'route_choice_honored', 'route_detail', 'route_distance_m', 'route_key', 'route_path', 'route_summary', 'status', 'status_label', 'tau_used', 'total_minutes', 'travel_minutes', 'travel_mode', 'travel_sample_count', 'travel_time_source', 'user_alarm_at', 'user_alarm_probability', 'user_alarm_reason']"
+    },
+    {
+      "at": "0.22.0",
+      "label": "alarm_plan 에 on_time_probability_precise",
+      "result": "FAIL",
+      "note": "keys=['alarm_at', 'alarm_confirmed', 'alarm_confirmed_at', 'alarm_proposal', 'alarm_source', 'alt_faster_minutes', 'alt_route_key', 'alt_route_label', 'alt_route_path', 'arrive_at', 'buffer_minutes', 'buffer_source', 'computed_at', 'confidence_basis', 'depart_by', 'effective_alarm_at', 'effective_on_time_probability', 'on_time_probability', 'prep_breakdown', 'prep_minutes', 'prep_source', 'recommended_alarm_at', 'route_choice_honored', 'route_detail', 'route_distance_m', 'route_key', 'route_path', 'route_summary', 'status', 'status_label', 'tau_used', 'total_minutes', 'travel_minutes', 'travel_mode', 'travel_sample_count', 'travel_time_source', 'user_alarm_at', 'user_alarm_probability', 'user_alarm_reason']"
+    },
+    {
+      "at": "AT-66",
+      "label": "다른 시각으로 확인 → 409 alarm_changed",
+      "result": "OK",
+      "note": "status=409 {\"error\": {\"code\": \"alarm_changed\", \"message\": \"그사이 알람 시각이 바뀌었어요. 새 시각을 확인해 주세요.\", \"details\": {\"effective_alarm_at\": \"2026-11-24T08:57:00+09:00\"}}}"
+    },
+    {
+      "at": "AT-66",
+      "label": "화면 시각으로 확인 → 200 · 확인함",
+      "result": "OK",
+      "note": "status=200 {\"status\": \"ok\", \"status_label\": \"알람을 계산했어요\", \"alarm_at\": \"2026-11-24T08:57:00+09:00\", \"depart_by\": \"2026-11-24T09:36:00+09:00\", \"arrive_at\": \"2026-11-24T09:55:00+09:00\", \"prep_minutes\": 39, \"travel_m"
+    },
+    {
+      "at": "AT-65",
+      "label": "추천 10분 전으로 저장 → alarm_source user · effective = 저장한 시각",
+      "result": "OK",
+      "note": "status=200 {\"status\": \"ok\", \"status_label\": \"알람을 계산했어요\", \"alarm_at\": \"2026-11-24T08:57:00+09:00\", \"depart_by\": \"2026-11-24T09:36:00+09:00\", \"arrive_at\": \"2026-11-24T09:55:00+09:00\", \"prep_minutes\": 39, \"travel_m"
+    },
+    {
+      "at": "AT-65",
+      "label": "직접 정한 시각 확률 필드 (user_alarm_probability)",
+      "result": "OK",
+      "note": "{\"status\": \"ok\", \"status_label\": \"알람을 계산했어요\", \"alarm_at\": \"2026-11-24T08:57:00+09:00\", \"depart_by\": \"2026-11-24T09:36:00+09:00\", \"arrive_at\": \"2026-11-24T09:55:00+09:00\", \"prep_minutes\": 39, \"travel_m"
+    },
+    {
+      "at": "AT-65",
+      "label": "다시 계산해도 직접 정한 시각 유지",
+      "result": "OK",
+      "note": "status=200 eff=2026-11-24T08:47:00+09:00"
+    },
+    {
+      "at": "AT-65",
+      "label": "alarm_time_past → 400",
+      "result": "OK",
+      "note": "status=400 {\"error\": {\"code\": \"alarm_time_past\", \"message\": \"이미 지난 시각으로는 알람을 맞출 수 없어요.\", \"details\": {\"earliest\": \"2026-11-23T10:00:00+09:00\", \"latest\": \"2026-11-24T09:55:00+09:00\"}}}"
+    },
+    {
+      "at": "AT-65",
+      "label": "alarm_time_too_late → 400",
+      "result": "OK",
+      "note": "status=400 {\"error\": {\"code\": \"alarm_time_too_late\", \"message\": \"알람은 일정 시작 5분 전까지만 맞출 수 있어요.\", \"details\": {\"earliest\": \"2026-11-23T10:00:00+09:00\", \"latest\": \"2026-11-24T09:55:00+09:00\"}}}"
+    },
+    {
+      "at": "AT-65",
+      "label": "alarm_time_too_early → 400",
+      "result": "OK",
+      "note": "status=400 {\"error\": {\"code\": \"alarm_time_too_early\", \"message\": \"알람은 일정 시작 24시간 전부터 맞출 수 있어요.\", \"details\": {\"earliest\": \"2026-11-23T10:00:00+09:00\", \"latest\": \"2026-11-24T09:55:00+09:00\"}}}"
+    },
+    {
+      "at": "AT-65",
+      "label": "추천 시각으로 되돌리기 → recommended",
+      "result": "OK",
+      "note": "status=200 {\"status\": \"ok\", \"status_label\": \"알람을 계산했어요\", \"alarm_at\": \"2026-11-24T08:57:00+09:00\", \"depart_by\": \"2026-11-24T09:36:00+09:00\", \"arrive_at\": \"2026-11-24T09:55:00+09:00\", \"prep_minutes\": 39, \"travel_m"
+    },
+    {
+      "at": "AT-67",
+      "label": "제안이 없을 때 수락 → 4xx (500 아님)",
+      "result": "OK",
+      "note": "status=409 {\"error\": {\"code\": \"no_alarm_proposal\", \"message\": \"답할 알람 변경 제안이 없어요.\", \"details\": {}}}"
+    },
+    {
+      "at": "AT-67",
+      "label": "변경 제안이 실제로 뜨는지",
+      "result": "SKIP",
+      "note": "경로·학습이 5분 넘게 바뀌어야 해서 서버만으로 못 만든다 → 폰 체크리스트 P-10"
+    },
+    {
+      "at": "AT-64",
+      "label": "risk-options 200 · recommended_key",
+      "result": "OK",
+      "note": "status=200 {\"options\": [{\"key\": \"safe\", \"label\": \"안전\", \"tau\": 0.97, \"alarm_at\": \"2026-11-23T23:51:00+00:00\", \"probability\": null}, {\"key\": \"normal\", \"label\": \"보통\", \"tau\": 0.9, \"alarm_at\": \"2026-11-23T23:57:00+00"
+    },
+    {
+      "at": "0.22.0",
+      "label": "risk-options 에 probability_table 키 (BE-H3c)",
+      "result": "FAIL",
+      "note": "keys=['auto_adjusted', 'auto_reason', 'default_tau', 'distribution', 'options', 'recommended_key', 'selected_key', 'unavailable_reason']"
+    },
+    {
+      "at": "BE-P100",
+      "label": "세 칸 확률에 100 없음",
+      "result": "OK",
+      "note": "[None, None, None]"
+    },
+    {
+      "at": "0.22.0",
+      "label": "arrive_by 후보에 depart_at · arrive_at (BE-11)",
+      "result": "FAIL",
+      "note": "status=200 keys=['detail', 'distance_m', 'fare', 'guide', 'key', 'kind', 'minutes', 'mode', 'path', 'path_distance_m', 'reason', 'road_names', 'segments', 'source', 'summary', 'transfers']"
+    },
+    {
+      "at": "0.22.0",
+      "label": "지난 arrive_by → 400 invalid_arrive_by",
+      "result": "FAIL",
+      "note": "status=200 {\"origin\": {\"label\": \"신림역\", \"lat\": 37.484267, \"lng\": 126.929745}, \"results\": [{\"key\": \"car\", \"kind\": \"car\", \"mode\": \"자동차\", \"minutes\": 13, \"distance_m\": 4267, \"transfers\": 0, \"fare\": 7400, \"detail\": \"택"
+    },
+    {
+      "at": "0.22.0",
+      "label": "후보 응답에 preferred_match (BE-PREF)",
+      "result": "FAIL",
+      "note": "keys=['bicycle', 'car', 'degraded', 'fastest_key', 'origin', 'preferred_basis', 'preferred_key', 'preferred_mode', 'results', 'transit', 'walk']"
+    },
+    {
+      "at": "AT-68",
+      "label": "매일 반복 일정 생성 201",
+      "result": "OK",
+      "note": "status=201 {\"id\": 211, \"title\": \"E2E 반복 수업\", \"start_at\": \"2026-11-23T15:00:00+09:00\", \"source\": \"manual\", \"external_id\": null, \"recurrence_id\": 11, \"recurrence_date\": \"2026-11-23\", \"repeat_weekdays\": [0, 1, 2, 3"
+    },
+    {
+      "at": "AT-68",
+      "label": "회차가 여러 개 펼쳐짐",
+      "result": "OK",
+      "note": "n=6"
+    },
+    {
+      "at": "AT-68",
+      "label": "이 일정만 수정 200",
+      "result": "OK",
+      "note": "status=200 {\"id\": 211, \"title\": \"E2E 이 회차만\", \"start_at\": \"2026-11-23T15:00:00+09:00\", \"source\": \"manual\", \"external_id\": null, \"recurrence_id\": 11, \"recurrence_date\": \"2026-11-23\", \"repeat_weekdays\": [0, 1, 2, 3"
+    },
+    {
+      "at": "AT-68",
+      "label": "이후 일정 모두 수정 200 · 새 규칙",
+      "result": "OK",
+      "note": "status=200 {\"id\": 212, \"title\": \"E2E 이후 모두\", \"start_at\": \"2026-11-24T15:00:00+09:00\", \"source\": \"manual\", \"external_id\": null, \"recurrence_id\": 12, \"recurrence_date\": \"2026-11-24\", \"repeat_weekdays\": [0, 1, 2, 3"
+    },
+    {
+      "at": "AT-68",
+      "label": "첫 회차는 '이 회차만', 둘째부터 '이후 모두'",
+      "result": "OK",
+      "note": "['E2E 이 회차만', 'E2E 이후 모두', 'E2E 이후 모두', 'E2E 이후 모두', 'E2E 이후 모두', 'E2E 이후 모두']"
+    },
+    {
+      "at": "AT-68",
+      "label": "모르는 scope → 400",
+      "result": "OK",
+      "note": "status=400 {\"error\": {\"code\": \"invalid\", \"message\": \"scope 는 this 또는 following 이어야 해요.\", \"details\": {\"scope\": \"scope 는 this 또는 following 이어야 해요.\"}}}"
+    },
+    {
+      "at": "AT-68",
+      "label": "이후 일정 모두 삭제 204/200",
+      "result": "OK",
+      "note": "status=204"
+    },
+    {
+      "at": "AT-68",
+      "label": "삭제 뒤 첫 회차만 남음",
+      "result": "OK",
+      "note": "left=[211]"
+    },
+    {
+      "at": "AT-72",
+      "label": "'본가' 추가 201",
+      "result": "OK",
+      "note": "status=201 {\"id\": 2, \"client_uuid\": \"028862d6-1f52-418f-bcff-68a80725143f\", \"label\": \"본가\", \"name\": \"서울시청\", \"address\": \"\", \"lat\": 37.5665, \"lng\": 126.978, \"created_at\": \"2026-11-22T11:39:25.678844+09:00\"}"
+    },
+    {
+      "at": "AT-72",
+      "label": "' 본가 ' (공백) → 409 saved_place_label_duplicate",
+      "result": "OK",
+      "note": "status=409 {\"error\": {\"code\": \"saved_place_label_duplicate\", \"message\": \"같은 이름의 집이 이미 있어요. 다른 이름을 써 주세요.\", \"details\": {\"label\": [\"같은 이름의 집이 이미 있어요. 다른 이름을 써 주세요.\"]}}}"
+    },
+    {
+      "at": "AT-72",
+      "label": "'집' → 409",
+      "result": "OK",
+      "note": "status=409 {\"error\": {\"code\": \"saved_place_label_duplicate\", \"message\": \"'집'은 기본 집 이름이라 쓸 수 없어요. 다른 이름을 써 주세요.\", \"details\": {\"label\": [\"'집'은 기본 집 이름이라 쓸 수 없어요. 다른 이름을 써 주세요.\"]}}}"
+    },
+    {
+      "at": "AT-72",
+      "label": "빈 이름 → 400",
+      "result": "OK",
+      "note": "status=400 {\"error\": {\"code\": \"invalid\", \"message\": \"이름을 입력해 주세요.\", \"details\": {\"label\": [\"이름을 입력해 주세요.\"]}}}"
+    },
+    {
+      "at": "AT-76",
+      "label": "routes/history sort=recent 200",
+      "result": "OK",
+      "note": "status=200 {\"sort\": \"recent\", \"days\": 90, \"results\": []}"
+    },
+    {
+      "at": "AT-76",
+      "label": "routes/history sort=frequent 200",
+      "result": "OK",
+      "note": "status=200 {\"sort\": \"frequent\", \"days\": 90, \"results\": []}"
+    },
+    {
+      "at": "AT-76",
+      "label": "모르는 sort → 400",
+      "result": "OK",
+      "note": "status=400"
+    },
+    {
+      "at": "AT-76",
+      "label": "limit 범위 밖 → 400",
+      "result": "OK",
+      "note": "status=400"
+    },
+    {
+      "at": "AT-59",
+      "label": "주간 리포트 200",
+      "result": "OK",
+      "note": "status=200"
+    },
+    {
+      "at": "AT-35",
+      "label": "summary_source llm/template",
+      "result": "OK",
+      "note": "'template'"
+    },
+    {
+      "at": "AT-75",
+      "label": "요약 문장이 해요체로 끝남",
+      "result": "OK",
+      "note": "summary='이 주에는 지난 일정이 없어요. 일정을 추가해 두면 다음 주부터 알람과 함께 기록이 쌓여요.'"
+    },
+    {
+      "at": "0.22.0",
+      "label": "calibration 에 samples_needed (BE-LLM1)",
+      "result": "FAIL",
+      "note": "keys=['buckets', 'mean_gap', 'min_samples_for_reliable', 'on_time_rate', 'reliable_bucket_count', 'scored_count', 'unscored_count', 'verdict']"
+    },
+    {
+      "at": "AT-63",
+      "label": "10자 미만 → 400 + 칸별 이유",
+      "result": "OK",
+      "note": "status=400 {\"error\": {\"code\": \"invalid\", \"message\": \"10자 이상 적어 주세요\", \"details\": {\"message\": [\"10자 이상 적어 주세요\"]}}}"
+    },
+    {
+      "at": "AT-63",
+      "label": "따옴표 로컬 부분 이메일 → 400",
+      "result": "OK",
+      "note": "status=400 {\"error\": {\"code\": \"invalid\", \"message\": \"이메일 형식을 확인해 주세요\", \"details\": {\"reply_email\": [\"이메일 형식을 확인해 주세요\"]}}}"
+    },
+    {
+      "at": "AT-63",
+      "label": "문의 저장 201 (팀 메일함에 '[E2E 테스트]' 메일 1통이 와야 함)",
+      "result": "OK",
+      "note": "status=201 {\"id\": 2}"
+    },
+    {
+      "at": "AT-70",
+      "label": "초기화 200 · reset_at",
+      "result": "OK",
+      "note": "status=200 {\"deleted\": {\"trip_observations\": 0, \"alarm_logs\": 0, \"trip_reroutes\": 0, \"block_observations\": 0, \"buffer_adjustments\": 0, \"weekly_summaries\": 0, \"model_artifacts\": 0, \"travel_profiles\": 0}, \"recompu"
+    },
+    {
+      "at": "AT-70",
+      "label": "초기화 전 시각의 기록 업로드 → ignored 1 (학습에 안 씀)",
+      "result": "OK",
+      "note": "status=200 {\"accepted\": 0, \"duplicated\": 0, \"ignored\": 1, \"results\": []}"
+    },
+    {
+      "at": "AT-70",
+      "label": "토큰 없이 401",
+      "result": "OK",
+      "note": "status=401"
+    },
+    {
+      "at": "setup",
+      "label": "잠금용 계정 가입 201",
+      "result": "OK",
+      "note": ""
+    },
+    {
+      "at": "AT-69",
+      "label": "틀린 비밀번호 4번 → 401, remaining_attempts 4→1",
+      "result": "OK",
+      "note": "[(401, 4), (401, 3), (401, 2), (401, 1)]"
+    },
+    {
+      "at": "AT-69",
+      "label": "5번째 → 423 account_locked + locked_until + Retry-After",
+      "result": "FAIL",
+      "note": "status=423 {\"error\": {\"code\": \"account_locked\", \"message\": \"비밀번호를 5번 틀려서 로그인할 수 없어요. 15분 뒤에 다시 해 주세요. 비밀번호를 재설정하면 바로 풀려요.\", \"details\": {\"locked_until\": \"2026-11-22T11:54:40+09:00\", \"retry_after_seconds\": 899}}} RA=None"
+    },
+    {
+      "at": "AT-69",
+      "label": "잠긴 동안 맞는 비밀번호도 423",
+      "result": "OK",
+      "note": "status=423"
+    },
+    {
+      "at": "AT-69",
+      "label": "없는 이메일도 똑같이 401 + remaining_attempts 4 (이메일 존재 숨김)",
+      "result": "OK",
+      "note": "status=401 {\"error\": {\"code\": \"authentication_failed\", \"message\": \"이메일 또는 비밀번호가 맞지 않아요.\", \"details\": {\"remaining_attempts\": 4}}}"
+    },
+    {
+      "at": "AT-75",
+      "label": "이번 실행에서 받은 오류 문구 22개가 모두 해요체",
+      "result": "FAIL",
+      "note": "PATCH /api/profile: Datetime의 포멧이 잘못되었습니다. 이 형식들 중 한가지를 사용하세요: YYYY-MM-DDThh:mm[:ss[.uuuuuu]][+HH:MM|-HH:MM|Z].; POST /api/auth/me/learning/reset: 자격 인증 데이터가 제공되지 않았습니다."
+    }
+  ],
+  "error_messages": [
+    [
+      "PATCH /api/profile",
+      "Datetime의 포멧이 잘못되었습니다. 이 형식들 중 한가지를 사용하세요: YYYY-MM-DDThh:mm[:ss[.uuuuuu]][+HH:MM|-HH:MM|Z]."
+    ],
+    [
+      "POST /api/events/210/alarm/confirm",
+      "그사이 알람 시각이 바뀌었어요. 새 시각을 확인해 주세요."
+    ],
+    [
+      "PUT /api/events/210/alarm/time",
+      "이미 지난 시각으로는 알람을 맞출 수 없어요."
+    ],
+    [
+      "PUT /api/events/210/alarm/time",
+      "알람은 일정 시작 5분 전까지만 맞출 수 있어요."
+    ],
+    [
+      "PUT /api/events/210/alarm/time",
+      "알람은 일정 시작 24시간 전부터 맞출 수 있어요."
+    ],
+    [
+      "POST /api/events/210/alarm/proposal/accept",
+      "답할 알람 변경 제안이 없어요."
+    ],
+    [
+      "PATCH /api/events/212",
+      "scope 는 this 또는 following 이어야 해요."
+    ],
+    [
+      "POST /api/saved-places/",
+      "같은 이름의 집이 이미 있어요. 다른 이름을 써 주세요."
+    ],
+    [
+      "POST /api/saved-places/",
+      "'집'은 기본 집 이름이라 쓸 수 없어요. 다른 이름을 써 주세요."
+    ],
+    [
+      "POST /api/saved-places/",
+      "이름을 입력해 주세요."
+    ],
+    [
+      "GET /api/routes/history",
+      "sort 는 recent 또는 frequent 여야 해요."
+    ],
+    [
+      "GET /api/routes/history",
+      "limit 는 1~20 사이 숫자여야 해요."
+    ],
+    [
+      "POST /api/support/inquiries",
+      "10자 이상 적어 주세요"
+    ],
+    [
+      "POST /api/support/inquiries",
+      "이메일 형식을 확인해 주세요"
+    ],
+    [
+      "POST /api/auth/me/learning/reset",
+      "자격 인증 데이터가 제공되지 않았습니다."
+    ],
+    [
+      "POST /api/auth/token",
+      "이메일 또는 비밀번호가 맞지 않아요."
+    ],
+    [
+      "POST /api/auth/token",
+      "이메일 또는 비밀번호가 맞지 않아요."
+    ],
+    [
+      "POST /api/auth/token",
+      "이메일 또는 비밀번호가 맞지 않아요."
+    ],
+    [
+      "POST /api/auth/token",
+      "이메일 또는 비밀번호가 맞지 않아요."
+    ],
+    [
+      "POST /api/auth/token",
+      "비밀번호를 5번 틀려서 로그인할 수 없어요. 15분 뒤에 다시 해 주세요. 비밀번호를 재설정하면 바로 풀려요."
+    ],
+    [
+      "POST /api/auth/token",
+      "비밀번호를 5번 틀려서 로그인할 수 없어요. 15분 뒤에 다시 해 주세요. 비밀번호를 재설정하면 바로 풀려요."
+    ],
+    [
+      "POST /api/auth/token",
+      "이메일 또는 비밀번호가 맞지 않아요."
+    ]
+  ]
+}
