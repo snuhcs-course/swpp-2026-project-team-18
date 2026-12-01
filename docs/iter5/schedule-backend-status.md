@@ -37,6 +37,17 @@
 - 박준하 님 코드와 맞춘 것 (`3543f72`): 앱이 읽는 `member_keys` 를 계약 검사의 선택 칸으로, 토큰 오류 문구 두 개를 해요체로.
 - Figma: 코드로 먼저 만든 화면(AT-20 지연 경고, P16 요금 반영 추천, P29 자동차 두 경로)을 [Iteration 5 · 추가 반영 · 2026-11-29](https://www.figma.com/design/FoiB0Q7bTIjUsjhiQLefJQ?node-id=743-3046)에 그렸다.
 
+## 알파 테스트 피드백 (12-01, 박준하)
+
+0.18.0 APK(`38b3a69`)로 한 알파 테스트 피드백 중 서버 몫이다. 서버 `0.23.0`이다. 앱 몫과 함께 [alpha-feedback-server.md](alpha-feedback-server.md)에 있다.
+
+| 피드백 | 서버 | 커밋 |
+| --- | --- | --- |
+| 대중교통 항목 최대한 많이 | 상한 없음, 대표 7개 밖과 느린 경로는 `extra` | `c14302c`, `de27c0d`, `0678ddd` |
+| 지금 나가도 늦으면 다시 알람 | `last_depart_at`, 알람 기록 `late_fired` | `ca227c2` |
+| 반복 일정 알람 시각 범위 | `…/alarm/time` 의 `scope` | `8d52891` |
+| 루틴 요일 체크 | 루틴 블록 `weekdays` | `f0b3203` |
+
 ## 배포 순서 (서버 먼저)
 
 1. 공용 서버에 이 브랜치를 배포하고 `migrate` (`observations` 좌표 삭제, `events.0018`).

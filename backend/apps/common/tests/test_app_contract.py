@@ -285,3 +285,54 @@ def test_route_history_items_match_app_dtos(django_user_model):
     # 출발지 · 도착지가 같은 DTO 를 쓴다. `label` 은 출발지에만 있고 앱은 도착지의 `name` 을 쓴다.
     assert_reads("도착지", EVENTS_API, "RouteHistoryEndpointDto", item["destination"], ignore={"label"})
     assert item["route_key"] == "transit:5511" and item["destination"]["kind"] == "place"
+
+
+# ---------------------------------------------------------------------------
+# 0.23.0 이 더한 칸 (알파 테스트 12-01, docs/iter5/alpha-feedback-server.md)
+#
+# 앱 DTO 에는 아직 없다. 위의 비교(앱이 읽는 이름이 응답에 있는가)는 앱이 읽기 시작할 때 저절로 덮는다.
+# 그 전까지 서버가 약속한 이름과 모양이 응답에 있는지 여기서 본다.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+@pytest.mark.integration
+def test_0_23_plan_fields_alarm_scope_and_late_alarm_log(planned):
+    client, event, _ = planned
+    plan = client.get(f"/api/events/{event.pk}").json()["alarm_plan"]
+    # 버퍼 없는 마지막 출발 시각은 계획한 출발 시각보다 늦다.
+    assert datetime.fromisoformat(plan["last_depart_at"]) > datetime.fromisoformat(plan["depart_by"])
+
+    picked = datetime.fromisoformat(plan["alarm_at"]) - timedelta(minutes=10)
+    res = client.put(
+        f"/api/events/{event.pk}/alarm/time", {"alarm_at": picked.isoformat(), "scope": "this"}, format="json",
+    )
+    assert res.status_code == 200, res.content
+    assert client.delete(f"/api/events/{event.pk}/alarm/time?scope=following").status_code == 200
+    # 0.22.0 서버는 `scope` 를 버리고 200 이다. 0.23.0 은 값을 본다.
+    bogus = client.put(
+        f"/api/events/{event.pk}/alarm/time", {"alarm_at": picked.isoformat(), "scope": "all"}, format="json",
+    )
+    assert bogus.status_code == 400 and "scope" in bogus.json()["error"]["details"]
+
+    late = {
+        "event": event.pk, "kind": "late_fired", "client_uuid": "contract-late",
+        "occurred_at": plan["last_depart_at"], "alarm_at": plan["last_depart_at"],
+    }
+    assert client.post("/api/alarm-logs/batch", {"logs": [late]}, format="json").status_code == 201
+
+
+@pytest.mark.django_db
+@pytest.mark.integration
+def test_0_23_candidate_extra_and_block_weekdays(candidates_api):
+    client, _ = candidates_api
+    body = client.get("/api/routes/candidates", {"dest_lat": END[0], "dest_lng": END[1]}).json()
+    assert body["results"] and all(isinstance(item["extra"], bool) for item in body["results"])
+
+    block = client.post(
+        "/api/routines/blocks",
+        {"name": "샤워", "default_min_minutes": 10, "default_max_minutes": 15, "weekdays": [4, 0]},
+        format="json",
+    )
+    assert block.status_code == 201, block.content
+    assert block.json()["weekdays"] == [0, 4]
