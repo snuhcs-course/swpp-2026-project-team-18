@@ -1181,8 +1181,10 @@ class RouteCandidateView(APIView):
                 item = timing.with_times(item, arrive_by)
             groups[mode].append(item)
             results.append(item)
-        # 기존 results와 같은 분·환승 순위와 안정적인 동률 순서를 쓴다.
-        fastest = min(results, key=lambda item: (item["minutes"], item["transfers"]), default=None)
+        # 기존 results와 같은 분·환승 순위와 안정적인 동률 순서를 쓴다. 대표 밖 대중교통(`extra`)은 빼고
+        # 잰다 — 같은 분에 환승이 적어도 0.18.0 앱이 그리지 않는 카드다(12-01 리뷰).
+        shown = [item for item in results if not item.get("extra")] or results
+        fastest = min(shown, key=lambda item: (item["minutes"], item["transfers"]), default=None)
         recommended = clients.recommended_candidate(results)
         return Response(
             {

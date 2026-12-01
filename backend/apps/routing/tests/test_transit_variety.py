@@ -107,6 +107,28 @@ def test_slow_routes_stay_extra_when_there_are_fewer_than_seven(monkeypatch):
     assert [item["key"] for item in enriched] == ["transit:A>a", "transit:B>b"]
 
 
+def test_extra_route_never_becomes_the_default(monkeypatch):
+    """분은 반올림이라 대표 밖 경로가 가장 빠른 경로와 같은 분에 환승이 적을 수 있다. 기본 선택은 0.18.0 앱이
+    그리는 후보에서만 고른다(12-01 리뷰)."""
+    routes = [
+        route([("bus", "A"), ("subway", "2호선"), ("bus", "B")], 1200, transfers=2),  # 20분 · 환승 2
+        route([("bus", "D")], 2400, transfers=0),  # 환승 최소(느려도 대표)
+        *(route([("bus", f"P{i}"), ("bus", f"Q{i}")], 1260 + i * 30, transfers=1) for i in range(6)),
+        route([("bus", "A"), ("subway", "3호선")], 1229, transfers=1),  # 20분 · 환승 1, 첫 차 A 가 이미 보임
+    ]
+    transit = {"status": "OK", "routes": routes}
+    monkeypatch.setattr(
+        clients, "_get", lambda url: (transit, False) if url.startswith(clients.TRANSIT_URL) else (None, True)
+    )
+    monkeypatch.setattr("apps.routing.realtime.enrich_candidates", lambda items: None)
+
+    items, _ = clients.route_candidates(*START, *END)
+
+    extra = next(item for item in items if item["key"] == "transit:A>3호선")
+    assert extra["extra"] is True and extra["minutes"] == 20 and extra["transfers"] == 1
+    assert clients.recommended_candidate(items)["key"] == "transit:A>2호선>B"
+
+
 def test_candidates_response_keeps_the_seven_representatives_ahead(monkeypatch):
     """경로 후보 응답은 분 순으로 다시 정렬한다. 대표 밖(`extra`)을 섞으면 0.18.0 앱(서버 순서로 7개)이
     대표 7개 대신 가장 빠른 7개를 보여 환승 최소 S 와 첫 차가 다른 D 가 빠진다(12-01 리뷰)."""

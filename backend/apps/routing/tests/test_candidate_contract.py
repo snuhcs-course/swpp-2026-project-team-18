@@ -91,6 +91,18 @@ def test_long_walk_stays_so_the_walk_tab_is_not_empty(api, upstream):
     assert response.data["fastest_key"] != "walk"
 
 
+def test_fastest_and_recommended_skip_extra_routes(api, monkeypatch):
+    """대표 밖(`extra`) 대중교통은 같은 분에 환승이 적어도 `fastest_key`·`recommended_key` 가 아니다(12-01 리뷰)."""
+    candidates = [
+        {"key": "transit:A", "kind": "transit", "mode": "transit", "minutes": 20, "transfers": 2, "extra": False},
+        {"key": "transit:B", "kind": "transit", "mode": "transit", "minutes": 20, "transfers": 1, "extra": True},
+        {"key": "walk", "kind": "walk", "mode": "walk", "minutes": 40, "transfers": 0, "extra": False},
+    ]
+    monkeypatch.setattr(clients, "route_candidates", lambda **kwargs: (candidates, False))
+    body = api.get("/api/routes/candidates", {"dest_lat": END[0], "dest_lng": END[1]}).data
+    assert body["fastest_key"] == body["recommended_key"] == "transit:A"
+
+
 def test_mode_caps_keep_every_transit_candidate_without_a_global_cutoff(api, monkeypatch):
     candidates = [
         {

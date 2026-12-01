@@ -1261,7 +1261,11 @@ def recommended_candidate(candidates: list[dict], rank=None) -> dict | None:
 
     경로 후보 응답의 `recommended_key`, 고른 수단의 기본 후보(`route_preference`), 경로를 고르지
     않은 일정의 알람 경로(`best_route`)가 모두 이 규칙이다.
+
+    대표 밖 대중교통(`extra`, [TRANSIT_MAIN_COUNT])은 고르지 않는다. 분은 반올림이라 가장 빠른 경로와 같은 분에
+    환승이 적은 `extra` 경로가 있을 수 있는데, 0.18.0 앱은 그 카드를 그리지 않는다(12-01 리뷰).
     """
+    candidates = [c for c in candidates if not c.get("extra")] or candidates
     if not candidates:
         return None
     rank = rank or (lambda c: (c["minutes"], c.get("transfers", 0)))
@@ -1376,9 +1380,12 @@ def _transit_candidates(
         take(nxt)
         rest.remove(nxt)
 
-    # 비교 배지를 받을 후보. 느린 경로는 아래에서 뒤에 붙지만 여기에는 없다.
+    # 비교 배지를 받을 후보. 느린 경로는 아래에서 뒤에 붙지만 여기에는 없다. 최솟값은 앞 7개
+    # (`extra: false`)로만 잰다 — 7개 상한 때와 같은 배지가 같은 카드에 붙어야 0.18.0 앱 화면이 그대로다
+    # (12-01 리뷰). 그 뒤 후보는 그 최솟값과 같을 때만 같은 배지를 받는다.
     compared = list(picked)
     compared_keys = {c["key"] for c in compared}
+    main = compared[:TRANSIT_MAIN_COUNT]
 
     # 너무 느린 경로(9). 상한이 없으면 버리지 않고 맨 뒤에 빠른 순으로 둔다(12-01).
     for item in sorted((c for c in pool if c["key"] not in seen), key=fastest):
@@ -1388,9 +1395,9 @@ def _transit_candidates(
     # 걷는다고 "최소 도보" 를 가져가면 쓸 만한 카드에는 배지가 없다(10-31). 같은 경로가 여러 기준을
     # 만족하거나 동률이면 해당 배지를 모두 준다(카드 한 줄에 들어가게 최대 3개). 요금 미상(None)은
     # 최소 비용 비교에서 제외한다.
-    fewest_transfers = min(c["transfers"] for c in compared)
-    least_walk = min(walks[c["key"]] for c in compared)
-    cheapest_fare = min((c["fare"] for c in compared if c["fare"] is not None), default=None)
+    fewest_transfers = min(c["transfers"] for c in main)
+    least_walk = min(walks[c["key"]] for c in main)
+    cheapest_fare = min((c["fare"] for c in main if c["fare"] is not None), default=None)
     for item in picked:
         badges = []
         is_compared = item["key"] in compared_keys
