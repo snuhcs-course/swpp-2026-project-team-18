@@ -47,6 +47,12 @@ data class RouteOption(
     val arriveAt: java.time.LocalDateTime? = null,
     /** 자동차만: 주요 도로(서버 key `car:<도로>><도로>…`, P29). 모르면 빈 목록 */
     val carRoads: List<String> = emptyList(),
+    /**
+     * 대표 7개 밖이거나 너무 느린 대중교통(서버 `extra`, 0.23.0). 경로 선택 화면은 "더 보기" 아래에 접어 둔다.
+     * 실시간 도착이 없고 비교 배지가 없을 수 있다. 기본 선택이 되지 않는다. 구버전 서버면 false.
+     * (Partly AI-generated (Claude))
+     */
+    val extra: Boolean = false,
 ) {
     /** 자동차는 요금이 크게 다르므로 화면에서 구분해 표시한다. */
     val isCar: Boolean get() = key == "car" || key.startsWith("car:")
@@ -98,13 +104,18 @@ data class RouteOption(
 /**
  * 경로 선택 화면의 수단 탭. Figma 순서대로 둔다.
  *
- * [candidateLimit] 는 서버 `CANDIDATE_LIMITS` 와 같다. 대중교통은 7개다(사용자 요청 10-31).
+ * [candidateLimit] 는 서버 `CANDIDATE_LIMITS` 와 같다. null 이면 상한이 없다. 대중교통은 서버 0.23.0 부터
+ * 합친 경로를 모두 내린다(알파 피드백 "가져올 수 있는 거 다", 그 전에는 7개). 대표 7개 밖은 [RouteOption.extra] 다.
  */
-enum class RouteMode(val label: String, val candidateLimit: Int) {
+enum class RouteMode(val label: String, val candidateLimit: Int?) {
     CAR("자동차", 4),
-    TRANSIT("대중교통", 7),
+    TRANSIT("대중교통", null),
     WALK("도보", 1),
     BICYCLE("자전거", 1),
+    ;
+
+    /** 이 수단의 상한까지만. 서버 순서를 그대로 둔다. (Partly AI-generated (Claude)) */
+    fun <T> limit(items: List<T>): List<T> = candidateLimit?.let { items.take(it) } ?: items
 }
 
 /**
@@ -149,20 +160,18 @@ data class RouteChoice(
     /**
      * 한 수단의 후보. 서버가 준 순서(빠른 순)를 그대로 둔다.
      *
-     * 수단별 상한을 지킨다. 카카오 도보·자전거 길찾기는 경로를 1개만 준다.
+     * 수단별 상한을 지킨다. 카카오 도보·자전거 길찾기는 경로를 1개만 준다. 대중교통은 상한이 없다.
      */
-    fun optionsOf(mode: RouteMode): List<RouteOption> {
-        val all = options.filter { it.travelMode == mode }
-        return all.take(mode.candidateLimit)
-    }
+    fun optionsOf(mode: RouteMode): List<RouteOption> =
+        mode.limit(options.filter { it.travelMode == mode })
 
     // AI-generated (Claude)
     /**
-     * 처음 열 탭. 이미 고른 후보가 있으면 그 수단, 없으면 가장 빠른 후보의 수단.
+     * 처음 열 탭. 이미 고른 후보가 있으면 그 수단, 없으면 가장 빠른 후보의 수단([RouteOption.extra] 는 빼고 본다).
      * 후보가 하나도 없으면 대중교통.
      */
     fun defaultMode(): RouteMode =
         options.firstOrNull { it.key == selectedKey }?.travelMode
-            ?: options.minByOrNull { it.minutes }?.travelMode
+            ?: (options.filterNot { it.extra }.ifEmpty { options }).minByOrNull { it.minutes }?.travelMode
             ?: RouteMode.TRANSIT
 }

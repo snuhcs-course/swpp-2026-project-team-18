@@ -39,13 +39,65 @@ class RouteCandidateMappingTest {
         assertEquals(RouteMode.CAR, choice.options.first().travelMode)
     }
 
+    // Partly AI-generated (Claude) — 알파 피드백 "대중교통 항목 최대한 많이", 서버 0.23.0
+    private fun extraCandidate(key: String, minutes: Int, extra: Boolean?) =
+        """{"key":"$key","mode":"버스","minutes":$minutes${extra?.let { ""","extra":$it""" } ?: ""}}"""
+
     @Test
-    fun `대중교통은 일곱 개까지 보인다`() {
+    fun `대중교통은 상한 없이 모두 보이고 extra 를 그대로 옮긴다`() {
+        val transit = (1..7).map { extraCandidate("transit:$it", 10 + it, false) } +
+            (8..12).map { extraCandidate("transit:$it", 10 + it, true) }
         val choice = map("""
-            {"transit":[${(1..8).joinToString { candidate("transit:$it", 10 + it) }}],
-             "car":[],"walk":[],"bicycle":[],"fastest_key":"transit:1"}
+            {"transit":[${transit.joinToString()}],
+             "car":[${(1..6).joinToString { candidate("car:$it", 30 + it) }}],
+             "walk":[],"bicycle":[],"fastest_key":"transit:1"}
         """)
-        assertEquals((1..7).map { "transit:$it" }, choice.optionsOf(RouteMode.TRANSIT).map { it.key })
+        assertEquals((1..12).map { "transit:$it" }, choice.optionsOf(RouteMode.TRANSIT).map { it.key })
+        assertEquals((8..12).map { "transit:$it" }, choice.options.filter { it.extra }.map { it.key })
+        assertEquals("자동차 상한 4개는 그대로", 4, choice.optionsOf(RouteMode.CAR).size)
+        assertEquals(null, RouteMode.TRANSIT.candidateLimit)
+    }
+
+    @Test
+    fun `extra 가 없거나 null 이면 대표로 본다`() {
+        val choice = map("""
+            {"transit":[${extraCandidate("transit:a", 10, null)},{"key":"transit:b","mode":"버스","minutes":12,"extra":null}],
+             "car":[],"walk":[],"bicycle":[]}
+        """)
+        assertTrue(choice.options.none { it.extra })
+    }
+
+    @Test
+    fun `서버 키가 없어도 기본 선택은 extra 를 고르지 않는다`() {
+        // 분 반올림으로 extra 가 같은 분에 환승이 적거나 더 빠를 수 있다. 기본은 늘 대표에서 고른다.
+        val choice = map("""
+            {"transit":[${extraCandidate("transit:main", 20, false)},${extraCandidate("transit:fast-extra", 15, true)}],
+             "car":[],"walk":[],"bicycle":[]}
+        """)
+        assertEquals("transit:main", choice.selectedKey)
+        assertEquals(RouteMode.TRANSIT, choice.defaultMode())
+    }
+
+    @Test
+    fun `추천 · 최단 키가 extra 를 가리키면 쓰지 않는다`() {
+        val choice = map("""
+            {"transit":[${extraCandidate("transit:main", 20, false)},${extraCandidate("transit:x", 19, true)}],
+             "car":[],"walk":[],"bicycle":[],"recommended_key":"transit:x","fastest_key":"transit:x"}
+        """)
+        assertEquals("transit:main", choice.selectedKey)
+        assertNull(choice.recommendedKey)
+    }
+
+    @Test
+    fun `지난번 경로가 extra 면 그 카드를 고른다`() {
+        // 서버는 지난번 경로로 extra 를 주지 않지만(같은 수단의 가장 빠른 후보로 대신한다) 오면 화면이 펼쳐 보인다.
+        val choice = map("""
+            {"transit":[${extraCandidate("transit:main", 20, false)},${extraCandidate("transit:x", 30, true)}],
+             "car":[],"walk":[],"bicycle":[],"fastest_key":"transit:main",
+             "preferred_key":"transit:x","preferred_basis":"same_destination","preferred_match":"same_route"}
+        """)
+        assertEquals("transit:x", choice.selectedKey)
+        assertEquals("transit:x", choice.preferredKey)
     }
 
     @Test

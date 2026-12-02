@@ -35,7 +35,13 @@ internal object RouteChoiceLogic {
         }
     }
 
-    /** 묶음 탭과 개수. "전체" 는 늘 맨 앞, 후보가 없는 묶음은 만들지 않는다 */
+    /**
+     * 묶음 탭과 개수. "전체" 는 늘 맨 앞, 후보가 없는 묶음은 만들지 않는다.
+     *
+     * 개수는 "더 보기" 아래에 접힌 카드([RouteOption.extra])까지 센다. 그 탭을 누르면 그 카드가 모두 그 탭에
+     * 있다(접힌 것은 "더 보기 (N개)" 가 개수를 말한다). 대표를 빼고 세면 extra 만 있는 묶음이 "0" 이 되거나 사라져
+     * 그 경로를 "전체" 에서만 찾을 수 있다. (Partly AI-generated (Claude))
+     */
     fun groups(options: List<RouteOption>): List<Pair<Group, Int>> =
         listOf(Group.ALL to options.size) +
             listOf(Group.BUS, Group.SUBWAY, Group.BUS_SUBWAY)
@@ -44,6 +50,57 @@ internal object RouteChoiceLogic {
 
     fun filter(options: List<RouteOption>, group: Group): List<RouteOption> =
         if (group == Group.ALL) options else options.filter { groupOf(it) == group }
+
+    // ---------------------------------------------------------------- 더 보기 (Partly AI-generated (Claude))
+
+    /**
+     * 한 탭의 카드를 늘 보이는 대표([main])와 "더 보기" 아래에 접는 카드([extra])로 나눈 것.
+     *
+     * 서버 0.23.0 은 합친 대중교통 경로를 모두 내리고, 대표 7개 밖과 너무 느린 경로에 `extra` 를 단다
+     * (alpha-feedback-server.md §1). 대표만 보면 0.18.0 화면과 같다.
+     */
+    data class Listing(val main: List<RouteOption>, val extra: List<RouteOption>) {
+        /** "더 보기" 를 둘 것인가. 대표가 없으면 접을 것도 없이 extra 를 바로 보인다 */
+        val collapsible: Boolean get() = main.isNotEmpty() && extra.isNotEmpty()
+
+        /** 지금 그릴 카드. 대표가 먼저, extra 는 펼쳤을 때만(대표가 없으면 늘) */
+        fun visible(expanded: Boolean): List<RouteOption> =
+            if (expanded || !collapsible) main + extra else main
+    }
+
+    /** 서버 순서를 지키며 나눈다. 서버는 extra 를 대표 뒤에 따로 분 순으로 준다 */
+    fun listing(options: List<RouteOption>): Listing =
+        Listing(main = options.filterNot { it.extra }, extra = options.filter { it.extra })
+
+    /** 접혀 있을 때 단추 문구. "더 보기 (5개)" */
+    fun moreLabel(count: Int): String = "더 보기 (${count}개)"
+
+    /** 펼쳤을 때 단추 문구 */
+    const val LESS_LABEL = "접기"
+
+    /** 펼친 extra 위에 다는 한 줄. extra 에는 실시간 도착을 붙이지 않는다(서버 조회량을 대표 7개분으로 묶었다) */
+    const val EXTRA_NOTE = "실시간 도착 정보가 없는 경로예요"
+
+    /**
+     * 탭을 처음 열 때 "더 보기" 를 펼쳐 둘지. 고른 카드가 접힌 쪽에 있으면 펼친다 — 지난번에 고른 경로(`preferred_key`)나
+     * 전에 골라 둔 경로가 extra 일 때 고른 카드가 보이지 않으면 무엇으로 정하는지 화면에서 알 수 없다.
+     */
+    fun startsExpanded(options: List<RouteOption>, selectedKey: String?): Boolean =
+        selectedKey != null && listing(options).let { l -> l.collapsible && l.extra.any { it.key == selectedKey } }
+
+    /**
+     * 접은 뒤 고른 카드가 가려지면 대신 고를 카드(대표 첫 카드, 서버 순서로 가장 빠른 대표). 가려지지 않으면 null.
+     * 탭을 바꿀 때와 같은 규칙이다 — 보이지 않는 카드가 고른 채로 남으면 무엇으로 계산했는지 알 수 없다.
+     */
+    fun selectionAfterCollapse(options: List<RouteOption>, selectedKey: String?): String? {
+        val l = listing(options)
+        if (!l.collapsible || l.extra.none { it.key == selectedKey }) return null
+        return l.main.first().key
+    }
+
+    /** 탭 · 묶음을 바꿀 때 고를 첫 카드. extra 는 기본 선택이 되지 않으므로 대표가 먼저다 */
+    fun firstPick(options: List<RouteOption>): RouteOption? =
+        options.firstOrNull { !it.extra } ?: options.firstOrNull()
 
     /** 큰 소요 시간 오른쪽 설명. 환승이 있으면 "환승 1회", 없으면 탄 수단("버스" · "지하철"). 대중교통이 아니면 null */
     fun subtitle(option: RouteOption): String? {

@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -73,6 +75,9 @@ import com.swpp.wakeup.ui.theme.JitTheme
  * 신림역 → 서울대는 23분(환승 1회)과 27분(환승 없음)이 함께 나오고, 4분을
  * 더 쓰더라도 환승을 피하는 사람이 있다. 서버가 최단 시간으로 정해 버리면
  * 그 선택을 빼앗는다.
+ *
+ * **대중교통은 받은 것을 모두 보인다**(알파 피드백, 서버 0.23.0). 대표 7개는 전처럼 늘 보이고, 그 밖과 너무 느린
+ * 경로([RouteOption.extra])는 "더 보기 (N개)" 아래에 접어 둔다([RouteChoiceLogic.Listing]).
  *
  * **소요시간은 서버가 카카오에서 실측한 값이다.** 앱이 계산하지 않는다.
  * 고른 결과도 소요시간이 아니라 [RouteOption.key] 만 서버로 돌려보내고,
@@ -182,7 +187,7 @@ fun RouteChoiceScreen(
                             // 탭의 후보가 선택된 채로 정하면 무엇으로 계산했는지 화면에서 알 수 없다.
                             val inTab = choice.optionsOf(next)
                             if (inTab.none { it.key == choice.selectedKey }) {
-                                inTab.firstOrNull()?.let { onSelect(it.key) }
+                                RouteChoiceLogic.firstPick(inTab)?.let { onSelect(it.key) }
                             }
                         },
                     )
@@ -198,9 +203,10 @@ fun RouteChoiceScreen(
                             selected = group,
                             onSelect = { g ->
                                 group = g
+                                // 묶음 안에서 고른 카드가 extra 면 그 묶음의 "더 보기" 가 펼쳐진 채로 열린다(아래 expanded)
                                 val shown = RouteChoiceLogic.filter(inMode, g)
                                 if (shown.none { it.key == choice.selectedKey }) {
-                                    shown.firstOrNull()?.let { onSelect(it.key) }
+                                    RouteChoiceLogic.firstPick(shown)?.let { onSelect(it.key) }
                                 }
                             },
                         )
@@ -210,26 +216,58 @@ fun RouteChoiceScreen(
                     }
 
                     val shown = if (mode == RouteMode.TRANSIT) RouteChoiceLogic.filter(inMode, group) else inMode
+                    // 대표 7개 밖 · 느린 경로(extra, 서버 0.23.0)는 "더 보기" 아래에 접어 둔다. 고른 카드가 거기 있으면 펼쳐서 연다.
+                    val listing = RouteChoiceLogic.listing(shown)
+                    var expanded by rememberSaveable(mode, group, choice.options.map { it.key }) {
+                        mutableStateOf(RouteChoiceLogic.startsExpanded(shown, choice.selectedKey))
+                    }
+                    @Composable
+                    fun OptionCard(option: RouteOption) {
+                        // 지도는 목록 안에 붙이지 않는다(세로 스크롤과 핀치가 겹친다). 좌표가 있으면 전체 화면 미리보기로 간다.
+                        val previewable = option.canPreviewMap && loadMap != null
+                        val selected = option.key == choice.selectedKey
+                        RouteCard(
+                            option = option,
+                            selected = selected,
+                            onClick = {
+                                if (previewable && option.opensPreviewOnTap) onPreview(option.key) else onSelect(option.key)
+                            },
+                            arriveBy = arriveBy,
+                            destination = choice.destination,
+                            onPreview = if (previewable) ({ onPreview(option.key) }) else null,
+                            caption = choice.preferredCaption?.takeIf { option.key == choice.preferredKey },
+                            recommendNote = choice.recommendedNoteFor(option.key),
+                            carDetail = RouteChoiceLogic.carDetail(option, inMode),
+                        )
+                        if (selected) RouteGuide(option.guide)
+                    }
                     Column {
-                        shown.forEachIndexed { index, option ->
-                            if (index > 0) HorizontalDivider(color = JitColor.Track, modifier = Modifier.padding(vertical = 6.dp))
-                            // 지도는 목록 안에 붙이지 않는다(세로 스크롤과 핀치가 겹친다). 좌표가 있으면 전체 화면 미리보기로 간다.
-                            val previewable = option.canPreviewMap && loadMap != null
-                            val selected = option.key == choice.selectedKey
-                            RouteCard(
-                                option = option,
-                                selected = selected,
-                                onClick = {
-                                    if (previewable && option.opensPreviewOnTap) onPreview(option.key) else onSelect(option.key)
+                        val first = if (listing.collapsible) listing.main else listing.visible(expanded = true)
+                        first.forEachIndexed { index, option ->
+                            if (index > 0) RouteDivider()
+                            OptionCard(option)
+                        }
+                        if (listing.collapsible) {
+                            RouteDivider()
+                            MoreRoutesToggle(
+                                count = listing.extra.size,
+                                expanded = expanded,
+                                onToggle = {
+                                    if (expanded) {
+                                        expanded = false
+                                        // 접으면 가려지는 카드를 고른 채로 두지 않는다
+                                        RouteChoiceLogic.selectionAfterCollapse(shown, choice.selectedKey)?.let(onSelect)
+                                    } else {
+                                        expanded = true
+                                    }
                                 },
-                                arriveBy = arriveBy,
-                                destination = choice.destination,
-                                onPreview = if (previewable) ({ onPreview(option.key) }) else null,
-                                caption = choice.preferredCaption?.takeIf { option.key == choice.preferredKey },
-                                recommendNote = choice.recommendedNoteFor(option.key),
-                                carDetail = RouteChoiceLogic.carDetail(option, inMode),
                             )
-                            if (selected) RouteGuide(option.guide)
+                            if (expanded) {
+                                listing.extra.forEach { option ->
+                                    RouteDivider()
+                                    OptionCard(option)
+                                }
+                            }
                         }
                     }
                 }
@@ -298,6 +336,57 @@ private fun GroupTabs(
             }
         }
         HorizontalDivider(color = JitColor.Track)
+    }
+}
+
+/** 카드 사이 구분선 */
+@Composable
+private fun RouteDivider() {
+    HorizontalDivider(color = JitColor.Track, modifier = Modifier.padding(vertical = 6.dp))
+}
+
+// Partly AI-generated (Claude)
+/**
+ * 대표 카드 아래 "더 보기 (N개)" 단추. 누르면 그 자리에서 extra 카드를 펼치고 "접기" 가 된다(알파 피드백 "대중교통 항목 최대한
+ * 많이"). 펼치면 extra 에 실시간 도착 정보가 없다는 한 줄을 단다. 높이 48dp, 펼침 상태는 semantics 로 알린다.
+ */
+@Composable
+private fun MoreRoutesToggle(count: Int, expanded: Boolean, onToggle: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClickLabel = if (expanded) "경로 접기" else "경로 더 보기", onClick = onToggle)
+                .semantics { stateDescription = if (expanded) "펼침" else "접힘" }
+                .testTag("route_more"),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (expanded) RouteChoiceLogic.LESS_LABEL else RouteChoiceLogic.moreLabel(count),
+                color = JitColor.TextSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = if (expanded) LineIcons.chevronUp else LineIcons.chevronDown,
+                contentDescription = null,
+                tint = JitColor.TextSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        if (expanded) {
+            Text(
+                text = RouteChoiceLogic.EXTRA_NOTE,
+                color = JitColor.TextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().testTag("route_more_note"),
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -807,6 +896,18 @@ private fun RouteChoicePreview() {
                                     RouteSegment(RouteSegment.Kind.WALK, 360, "도보"),
                                 )
                             ),
+                        ),
+                        // 대표 밖(extra): 배지 · 실시간 도착 없이 "더 보기" 아래에 접힌다
+                        RouteOption(
+                            "transit:6513", "버스", 41, "41분", "6513 · 4.9km · 1,500원", null,
+                            RouteSegments(
+                                listOf(
+                                    RouteSegment(RouteSegment.Kind.WALK, 300, "도보"),
+                                    RouteSegment(RouteSegment.Kind.BUS, 1800, "6513", busType = "간선", region = "metro_seoul"),
+                                    RouteSegment(RouteSegment.Kind.WALK, 360, "도보"),
+                                )
+                            ),
+                            extra = true,
                         ),
                     ),
                 ),

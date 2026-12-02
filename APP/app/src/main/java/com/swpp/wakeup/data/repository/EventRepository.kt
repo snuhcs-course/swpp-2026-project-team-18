@@ -1140,18 +1140,22 @@ internal fun RouteCandidateResponse.toChoice(
     val groups = listOf(car, transit, walk, bicycle)
     val candidates = if (groups.any { it != null }) groups.flatMap { it.orEmpty() } else results.orEmpty()
     val all = candidates.distinctBy { it.key }.map { it.toOption(fetchedAtElapsedMs) }
-    // 수단별로 자른다. 전체 6개 상한은 자동차·도보·자전거 후보를 없앨 수 있다.
+    // 수단별로 자른다. 전체 6개 상한은 자동차·도보·자전거 후보를 없앨 수 있다. 대중교통은 상한이 없다(서버 0.23.0).
     val options = RouteMode.entries.flatMap { mode ->
-        all.filter { it.travelMode == mode }.take(mode.candidateLimit)
+        mode.limit(all.filter { it.travelMode == mode })
     }
-    val fallback = candidates.filter { candidate -> options.any { it.key == candidate.key } }
+    // 서버가 고르지 않았을 때의 기본값. "더 보기" 아래의 extra 후보는 고르지 않는다(서버 recommended · fastest 와 같은 규칙).
+    val shown = candidates.filter { candidate -> options.any { it.key == candidate.key } }
+    val fallback = (shown.filterNot { it.extra == true }.ifEmpty { shown })
         .minWithOrNull(compareBy<RouteCandidateDto> { it.minutes }.thenBy { it.transfers })
     // 기본 선택은 지난번에 고른 경로·자주 쓰는 수단이 먼저다(todo §2 "경로 기본 선택"). 차가 없는
     // 사람에게 자동차가 가장 빠르다고 자동차 탭을 열지 않는다. 근거가 없으면 가장 빠른 후보.
+    // 지난번 경로는 extra 여도 그대로 둔다(서버는 주지 않지만, 오면 화면이 "더 보기" 를 펼쳐 보인다).
     val preferred = preferredKey?.takeIf { key -> options.any { it.key == key } }
     // P16. 기록이 없으면 서버의 요금을 따진 추천(최단과 거의 같은 시간에 확실히 싼 경로), 그다음 최단.
-    val recommended = recommendedKey?.takeIf { key -> options.any { it.key == key } }
-    val fastest = fastestKey?.takeIf { key -> options.any { it.key == key } }
+    // 둘 다 서버가 extra 를 빼고 고른다. 앱도 extra 를 가리키면 쓰지 않는다.
+    val recommended = recommendedKey?.takeIf { key -> options.any { it.key == key && !it.extra } }
+    val fastest = fastestKey?.takeIf { key -> options.any { it.key == key && !it.extra } }
     return RouteChoice(
         originLabel = this.origin?.label?.takeIf { it.isNotBlank() } ?: origin?.name ?: "집",
         destination = destination.name,
@@ -1225,6 +1229,7 @@ internal fun RouteCandidateDto.toOption(fetchedAtElapsedMs: Long = 0L): RouteOpt
         segments = RouteSegments(
             segments.orEmpty().mapNotNull { it.toSegment(fetchedAtElapsedMs) }
         ),
+        extra = extra == true,
     )
 }
 
