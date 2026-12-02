@@ -112,6 +112,7 @@
   - 저장하지 못하면 이유와 [끄기]를 보인다. 홈에서 다시 누를 수 있다.
   - 알림 버튼에는 두지 않았다. 알림 버튼은 서버를 기다릴 수 없고 실패를 알릴 곳이 없다.
 - 늦음 알람은 미루지 않는다. 미루면 그만큼 더 늦는다.
+- 잠금 화면 권한과 알림이 모두 꺼져 있으면 소리만 나고 버튼이 보이지 않는다. 소리가 나는 동안 앱을 열면 알람 화면이 뜬다(`AlarmRingSession.showScreenIfRinging`). 5분 뒤에는 저절로 멈춘다.
 
 ## 기록
 
@@ -152,3 +153,4 @@
 | `ScheduledAlarmStoreTest` | 늦음 알람 사본과 끝난 일정 |
 | `LastDepartMappingTest` | `last_depart_at`이 기기 사본까지 닿는지 |
 | 기기 `AlarmRingingScreenTest` | 늦음 알람 화면과 "늦을 수 있어요" 줄 |
+| 기기 `AlarmRingDeviceTest`(서버 없음) | 잠금 화면 권한을 끄고 화면도 끈 채 실제 AlarmManager 발화로 울리는지, 알림 버튼의 기록, 늦음 알람의 `late_fired` |
