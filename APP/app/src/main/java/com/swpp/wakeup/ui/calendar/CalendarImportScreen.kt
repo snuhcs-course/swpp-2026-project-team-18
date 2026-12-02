@@ -284,7 +284,7 @@ private fun CandidateRow(
             contentAlignment = Alignment.Center,
         ) {
             if (candidate.selected) {
-                Text("✓", color = JitColor.Bg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                com.swpp.wakeup.ui.common.JitCheck(JitColor.Bg, size = 12.dp)
             }
         }
 

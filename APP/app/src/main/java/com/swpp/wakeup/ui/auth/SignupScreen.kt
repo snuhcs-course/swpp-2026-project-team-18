@@ -189,11 +189,9 @@ fun SignupScreen(
                 isError = passwordConfirmMismatch,
                 trailing = if (passwordsMatch) {
                     {
-                        Text(
-                            text = "✓",
+                        com.swpp.wakeup.ui.common.JitCheck(
                             color = JitColor.Green,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
+                            size = 16.dp,
                             modifier = Modifier
                                 .testTag("signup_password_confirm_ok")
                                 .semantics { contentDescription = "비밀번호가 일치해요" }

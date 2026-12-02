@@ -696,12 +696,7 @@ private fun MapSheetRow(
             }
         }
         if (picked) {
-            Text(
-                text = "✓",
-                color = JitColor.Purple,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            com.swpp.wakeup.ui.common.JitCheck(JitColor.Purple, size = 14.dp)
         }
     }
 }

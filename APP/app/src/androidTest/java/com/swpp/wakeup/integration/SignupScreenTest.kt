@@ -122,13 +122,13 @@ class SignupScreenTest {
     @Test
     fun `비밀번호 확인이 다르면 체크 표시가 없고 같게 고치면 생긴다`() {
         show(almostReady.copy(termsAgreed = true, passwordConfirm = "pw1234567"))
-        compose.onNodeWithText("✓").assertDoesNotExist()
+        compose.onNodeWithTag("signup_password_confirm_ok").assertDoesNotExist()
         submit().assertIsNotEnabled()
 
         compose.onNodeWithTag("signup_password_confirm").performTextReplacement("pw12345678")
         compose.waitForIdle()
 
-        compose.onNodeWithText("✓").assertExists()
+        compose.onNodeWithTag("signup_password_confirm_ok").assertExists()
         submit().assertIsEnabled()
     }
 

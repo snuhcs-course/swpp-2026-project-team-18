@@ -1014,12 +1014,8 @@ private fun TagDropdown(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = if (on) "✓" else " ",
-                                    color = JitColor.Accent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                // 꺼져 있어도 같은 자리를 차지해 글자가 줄을 맞춘다
+                                com.swpp.wakeup.ui.common.JitCheck(if (on) JitColor.Accent else androidx.compose.ui.graphics.Color.Transparent, size = 12.dp)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = option.label,
