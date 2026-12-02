@@ -228,6 +228,12 @@ class MainActivity : ComponentActivity() {
         openReportWeek?.let { outState.putString(STATE_OPEN_REPORT_WEEK, it.toString()) }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 알람이 소리를 내는 중이면 알람 화면을 띄운다(잠금 화면 권한 · 알림이 모두 꺼진 기기). (Partly AI-generated (Claude))
+        com.swpp.wakeup.alarm.AlarmRingSession.showScreenIfRinging(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

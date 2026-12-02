@@ -19,6 +19,9 @@ import com.swpp.wakeup.domain.model.AlarmSchedule
  * 알림을 눌러도 같은 인텐트가 온다. 이것까지 넘기면 자동으로 멈춘 소리가 알림을 누르는 순간 다시 울린다.
  * 인텐트에는 일정 id 만 있으므로 사본에서 찾은 알람의 키([MissedAlarms.key])로 가린다.
  *
+ * 12-02 부터 이 판단은 화면이 아니라 소리를 맡은 [AlarmRingSession.begin] 이 [AlarmRingRules] 를 거쳐 쓴다. 잠금 화면
+ * 권한이 꺼져 화면이 뜨지 않아도 같은 규칙으로 넘긴다. (Partly AI-generated (Claude))
+ *
  * @property next 화면·소리·해제·미루기가 이제 맡을 알람
  * @property unanswered 아무도 끄지 않은 채 넘겨준 앞 알람. 응답 없이 끝났다고 적는다. 소리를 자동으로
  *   멈출 때 이미 적었으면 null 이다 — 한 알람을 두 번 적지 않는다.

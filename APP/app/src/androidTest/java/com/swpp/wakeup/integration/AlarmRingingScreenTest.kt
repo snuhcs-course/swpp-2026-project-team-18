@@ -11,7 +11,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swpp.wakeup.alarm.AlarmRing
 import com.swpp.wakeup.alarm.AlarmRingingScreen
@@ -100,7 +99,7 @@ class AlarmRingingScreenTest {
 
         compose.onNodeWithTag("alarm_clock").assertTextEquals("8:40")
         compose.onNodeWithText("지금 나가도 늦을 수 있어요").assertIsDisplayed()
-        compose.onNodeWithText("5분 뒤 다시").performScrollTo().performClick()
+        compose.onNodeWithText("5분 뒤 다시").performClick()
         assertEquals(1, snoozed)
     }
 
@@ -115,8 +114,8 @@ class AlarmRingingScreenTest {
         compose.onNodeWithText("오전 8:55 도착 예정").assertDoesNotExist()
         compose.onNodeWithText("5분 뒤 다시").assertDoesNotExist()
 
-        compose.onNodeWithText("출발할게요").performScrollTo().performClick()
-        compose.onNodeWithText("안 가요").performScrollTo().performClick()
+        compose.onNodeWithText("출발할게요").performClick()
+        compose.onNodeWithText("안 가요").performClick()
         assertEquals(1, dismissed)
         assertEquals(1, skipped)
     }
@@ -138,7 +137,7 @@ class AlarmRingingScreenTest {
 
         compose.onNodeWithTag("alarm_skip_error").assertIsDisplayed()
         compose.onNodeWithText("안 가요").assertDoesNotExist()
-        compose.onNodeWithTag("alarm_turn_off").performScrollTo().performClick()
+        compose.onNodeWithTag("alarm_turn_off").performClick()
         assertEquals(1, turnedOff)
     }
 

@@ -149,6 +149,17 @@ object AlarmRingSession {
     /** 이미 답한 알람인가 */
     fun answered(key: String): Boolean = key in answeredKeys
 
+    /**
+     * 알람이 소리를 내는 중에 앱을 열면 알람 화면을 띄운다(앱 첫 화면들의 `onResume`). 잠금 화면 권한과 알림이 모두
+     * 꺼진 기기에서는 소리만 나고 끌 버튼이 보이지 않는다. 그때 앱 아이콘을 누르는 것이 끄는 길이다. 소리를 이미 멈춘
+     * 알람은 띄우지 않는다 — 알림에서 답할 수 있고, 몇 시간 뒤 앱을 열 때 알람 화면이 튀어나오면 안 된다.
+     */
+    fun showScreenIfRinging(context: Context) {
+        val ring = _current.value?.takeUnless { it.silenced } ?: return
+        runCatching { context.startActivity(AlarmActivity.intent(context, ring.eventId, late = ring.late)) }
+            .onFailure { Log.w(TAG, "알람 화면을 띄우지 못했다", it) }
+    }
+
     /** 로그아웃. 앞 사용자의 알람이 계속 울리면 안 된다. 아무것도 적지 않는다 */
     fun stopAll(context: Context) {
         val app = context.applicationContext
