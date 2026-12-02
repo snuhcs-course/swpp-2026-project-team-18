@@ -2,7 +2,6 @@
 package com.swpp.wakeup.alarm
 
 import android.content.Context
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -128,7 +127,8 @@ object AlarmRingSession {
             AlarmRinger.stop(app)
             releaseWakeLock()
             _current.value = null
-            runCatching { app.stopService(Intent(app, AlarmRingService::class.java)) }
+            // stopService 를 쓰지 않는다. 서비스가 아직 포그라운드로 올라가기 전이면 시스템이 앱을 죽인다([AlarmRingService.onFinished]).
+            host?.onFinished()
         }
         // 다른 알람이 울리고 있으면 그 알림은 둔다.
         if (showing == null || showing.key == ring.key) {
@@ -157,7 +157,7 @@ object AlarmRingSession {
         releaseWakeLock()
         _current.value?.let { answeredKeys += it.key }
         _current.value = null
-        runCatching { app.stopService(Intent(app, AlarmRingService::class.java)) }
+        host?.onFinished()
         runCatching { NotificationManagerCompat.from(app).cancel(AlarmNotifications.NOTIFICATION_ALARM) }
     }
 

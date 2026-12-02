@@ -62,6 +62,15 @@ class AlarmHandoverWiringTest {
         assertTrue("화면이 AlarmRinger 를 직접 켜면 서비스와 소리가 겹친다", !activity.contains("AlarmRinger.start"))
     }
 
+    @Test
+    fun `답할 때 알람 서비스를 밖에서 멈추지 않는다`() {
+        // Given 소리와 서비스를 끝내는 세션 소스
+        // Then stopService 를 쓰지 않는다. 서비스가 포그라운드로 올라가기 전에 멈추면 시스템이 앱을 죽인다
+        // (ForegroundServiceDidNotStartInTimeException, 12-02 에뮬레이터 확인에서 실제로 났다). 서비스가 스스로 내린다.
+        assertTrue("세션이 stopService 로 알람 서비스를 멈춘다", !session.contains("stopService("))
+        assertTrue("답할 때 서비스에 알리지 않는다", functionBody(session, "fun finish(").contains("host?.onFinished()"))
+    }
+
     /** [signature] 로 시작하는 함수의 `{ … }` 본문. 괄호 짝을 센다 */
     private fun functionBody(source: String, signature: String): String {
         val at = source.indexOf(signature)

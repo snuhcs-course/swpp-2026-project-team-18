@@ -34,6 +34,16 @@ class AlarmRingService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * 포그라운드로 올라가 있는가. `startForegroundService` 로 시작한 서비스를 `startForeground` 전에 멈추면 시스템이 앱을
+     * 죽인다(`ForegroundServiceDidNotStartInTimeException`, 기기 확인에서 실제로 났다). 그래서 밖에서 `stopService` 하지
+     * 않고, 답이 오면 올라가 있을 때만 스스로 내린다([onFinished]). 아직이면 [onStartCommand] 가 올렸다 바로 내린다.
+     */
+    private var promoted = false
+
+    /** 마지막으로 받은 시작. 그보다 새 시작이 오는 중이면 [stopSelf] 가 멈추지 않는다 — 그 시작이 스스로 정리한다 */
+    private var lastStartId = 0
+
     override fun onCreate() {
         super.onCreate()
         AlarmRingSession.host = this
@@ -41,12 +51,13 @@ class AlarmRingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val incoming = AlarmRing.fromJson(intent?.getStringExtra(EXTRA_RING))
         // 수신기가 이미 울렸으면 같은 알람이라 그대로다([AlarmRingSession.begin]).
         val ring = incoming?.let { AlarmRingSession.begin(this, it) } ?: AlarmRingSession.current.value
 
         // startForegroundService 로 시작했으면 곧 포그라운드로 올라가야 한다. 울릴 것이 없어도 한 번 올렸다 내린다.
-        val promoted = runCatching {
+        promoted = runCatching {
             ServiceCompat.startForeground(
                 this,
                 if (ring != null) AlarmNotifications.NOTIFICATION_ALARM else AlarmNotifications.NOTIFICATION_RING_IDLE,
@@ -64,6 +75,7 @@ class AlarmRingService : Service() {
 
     /** 자동 멈춤. 알림을 소리 없는 상태로 바꿔 두고 포그라운드에서 내린다 */
     internal fun onSilenced(ring: AlarmRing) {
+        if (!promoted) return // 아직 시작을 받지 않았다. 시작이 소리 없는 알람을 보고 스스로 내린다
         runCatching {
             ServiceCompat.startForeground(
                 this,
@@ -75,9 +87,15 @@ class AlarmRingService : Service() {
         stopNow(ServiceCompat.STOP_FOREGROUND_DETACH)
     }
 
+    /** 답했다([AlarmRingSession.finish]). 올라가 있으면 알림과 함께 내린다 */
+    internal fun onFinished() {
+        if (promoted) stopNow(ServiceCompat.STOP_FOREGROUND_REMOVE)
+    }
+
     private fun stopNow(behavior: Int) {
         runCatching { ServiceCompat.stopForeground(this, behavior) }
-        stopSelf()
+        promoted = false
+        stopSelf(lastStartId)
     }
 
     override fun onDestroy() {
