@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -69,7 +70,6 @@ import com.swpp.wakeup.ui.common.JitCard
 import com.swpp.wakeup.ui.common.probabilityColor
 import com.swpp.wakeup.ui.common.JitChip
 import com.swpp.wakeup.ui.common.JitDotLabel
-import com.swpp.wakeup.ui.common.JitPrimaryButton
 import com.swpp.wakeup.ui.events.RecurrenceScopeSheet
 import com.swpp.wakeup.ui.events.ScopeAction
 import com.swpp.wakeup.ui.events.ScreenHeader
@@ -236,12 +236,13 @@ fun AlarmDecisionScreen(
             onDismiss = { askDeleteScope = false },
         )
     }
-    // 위는 스크롤, 아래(타일 넷 · 확인)는 화면 바닥에 붙는다(Figma `545:920`).
-    Column(modifier = modifier.fillMaxSize().background(JitColor.Bg)) {
+    // 화면 전체가 한 스크롤이다. 시각 바꾸기 · 확인은 알람 카드 안에, 타일 넷은 맨 끝에 있다(알파 피드백 12-01:
+    // 바닥에 붙어 있던 [시각 바꾸기] [일정 수정] 을 빼고 일정 수정을 타일로). 넓은 화면에서는 가운데에 폭을 묶는다.
+    Box(modifier = modifier.fillMaxSize().background(JitColor.Bg), contentAlignment = Alignment.TopCenter) {
     Column(
         modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
+            .widthIn(max = MAX_CONTENT_WIDTH)
+            .fillMaxSize()
             .testTag("plan_scroll")
             .verticalScroll(rememberScrollState())
             .padding(
@@ -283,13 +284,15 @@ fun AlarmDecisionScreen(
                 AlarmCard(
                     plan = plan,
                     nowMillis = nowMillis,
-                    onChangeTime = null, // P12: the primary action lives in the fixed footer.
+                    // 큰 시각 옆 [시각 바꾸기]. 바닥 버튼을 없애면서 이 자리 하나만 남겼다(알파 피드백 12-01).
+                    onChangeTime = if (plan.skipped) null else onChangeRisk,
                     onProbabilityClick = openProbability,
                     canRevert = serverSupportsConfirm && !confirmBusy,
                     onRevert = onRevertAlarm,
                     onConfirm = onConfirmAlarm,
                     confirmBusy = confirmBusy,
-                    canConfirm = false, // P21: confirmation is pinned below the scroll content.
+                    // [이 알람 확인] 도 카드 안에 둔다. 아직 울리지 않은 알람만 확인할 수 있다(I5-05).
+                    canConfirm = serverSupportsConfirm && (plan.alarmAtMillis ?: Long.MIN_VALUE) > nowMillis,
                     riskOptions = riskOptions,
                 )
             }
@@ -368,8 +371,24 @@ fun AlarmDecisionScreen(
 
         // 아이콘 타일 넷은 스크롤 내용의 맨 끝에 둔다 — 끝까지 내렸을 때 보인다(사용자 피드백 11-16,
         // 화면 바닥에 늘 붙어 있으면 너무 크다). 내용이 짧으면 카드 아래에 그대로 이어진다.
+        // 일정 수정 · 준비 항목 · 안 가요 · 일정 삭제(알파 피드백 12-01). 넷은 폭과 높이가 같고, 큰 글자에서는
+        // 이름이 두 줄로 접힌다.
         Spacer(Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag("plan_tiles"),
+            horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
+        ) {
+            // 일정 수정(event-edit-api.md). 수정 화면에 채울 값을 받는 동안에는 막는다.
+            onEdit?.let { edit ->
+                ActionTile(
+                    icon = LineIcons.pencil,
+                    label = if (editBusy) "불러오는 중…" else "일정 수정",
+                    tag = "event_edit",
+                    enabled = !editBusy,
+                    onClick = edit,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             // 이 아침에 할 준비 항목 고르기(예전 "이 아침 할 일 고르기" 카드)
             ActionTile(
                 icon = LineIcons.sliders,
@@ -410,36 +429,20 @@ fun AlarmDecisionScreen(
             )
         }
     }
-
-    if (plan != null) {
-        Column(
-            Modifier.fillMaxWidth().background(JitColor.Bg)
-                .padding(horizontal = SIDE, vertical = 12.dp).testTag("plan_actions"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (serverSupportsConfirm && plan.isComputed && !plan.skipped && plan.alarmOn &&
-                !plan.alarmPassed && (plan.alarmAtMillis ?: Long.MIN_VALUE) > nowMillis &&
-                plan.alarmConfirmed == false) {
-                JitPrimaryButton("이 알람 확인", onConfirmAlarm,
-                    Modifier.fillMaxWidth().testTag("plan_confirm_alarm"), loading = confirmBusy)
-            }
-            if (plan.isComputed && !plan.skipped) {
-                JitPrimaryButton("시각 바꾸기", onChangeRisk,
-                    Modifier.fillMaxWidth().testTag("risk_entry"))
-            }
-            onEdit?.let {
-                com.swpp.wakeup.ui.common.JitSecondaryButton(
-                    if (editBusy) "불러오는 중…" else "일정 수정", it,
-                    Modifier.fillMaxWidth().testTag("event_edit"), enabled = !editBusy,
-                )
-            }
-        }
-    }
     }
 }
 
 /** 화면 좌우 여백(Figma `545:920` 18dp) */
 private val SIDE = 18.dp
+
+/** 타일 사이 */
+private val TILE_GAP = 8.dp
+
+/**
+ * 넓은 화면(가로 · 태블릿)에서 내용이 늘어나지 않게 가운데에 묶는 폭. 폰(360~430dp)에서는 닿지 않는다(알파 피드백 12-01
+ * "UI 전반적으로 넓혀짐").
+ */
+private val MAX_CONTENT_WIDTH = 600.dp
 
 // Partly AI-generated (Claude)
 /** "안 감" 으로 표시한 일정 안내와 되돌리기(Figma ④ 변형 `463:17`). */
@@ -727,7 +730,7 @@ private fun segmentColor(kind: AlarmConfirmView.Kind): Color = when (kind) {
 
 // Partly AI-generated (Claude)
 /**
- * "왜 오전 7:40인가요?" — 분 비례 막대 · 기상 · 출발 · 도착 · 시작 눈금 · 설명 세 줄.
+ * "왜 오전 7:40인가요?" — 준비 · 이동 · 여유 근거 상자(이름 · 분 · 근거). 글이 길어져도 상자의 크기와 자리는 그대로다.
  * 예전 "계산 방법" 카드의 τ · 카카오 · "12분 전 계산" 같은 내부 말은 뺐다. 고른 경로가 사라져 다른 경로로
  * 계산했다는 경고처럼 사용자가 알아야 하는 것은 남긴다.
  */
@@ -757,16 +760,36 @@ private fun WhyCard(plan: AlarmPlanView, onInfo: (() -> Unit)?) {
         }
 
         // P19: large system text gets full-width boxes rather than narrow word fragments.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            val stacked = maxWidth < (plan.breakdown.size * 88 * scale + 16).dp
+        // 상자는 글이 길어져도 크기와 자리가 흔들리지 않는다(알파 피드백 12-01). 한 줄의 상자는 폭이 같고 가장 높은
+        // 상자에 높이를 맞춘다. 근거 글은 미리 줄 수만큼 자리를 잡고 그 안에서 접힌다. 이름이 두 줄인 상자가 있으면
+        // 셋 다 두 줄 자리를 잡아 분 숫자가 같은 높이에 온다.
+        BoxWithConstraints(Modifier.fillMaxWidth().testTag("plan_metrics")) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val stacked = maxWidth < (plan.breakdown.size * 88 * density.fontScale + 16).dp
             if (stacked) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(METRIC_GAP)) {
                     plan.breakdown.forEach { source -> EvidenceMetric(source, Modifier.fillMaxWidth(), horizontal = true) }
                 }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    plan.breakdown.forEach { source -> EvidenceMetric(source, Modifier.weight(1f)) }
+                val count = plan.breakdown.size.coerceAtLeast(1)
+                val textWidth = (maxWidth - METRIC_GAP * (count - 1)) / count - METRIC_PAD_H * 2
+                val labelStyle = wordWrapped().merge(androidx.compose.ui.text.TextStyle(fontSize = METRIC_LABEL_SP.sp))
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val labelLines = plan.breakdown.maxOfOrNull { row ->
+                    measurer.measure(
+                        row.label, labelStyle,
+                        constraints = androidx.compose.ui.unit.Constraints(
+                            maxWidth = with(density) { textWidth.roundToPx() }.coerceAtLeast(1),
+                        ),
+                    ).lineCount
+                }?.coerceIn(1, METRIC_LABEL_MAX_LINES) ?: 1
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(METRIC_GAP),
+                ) {
+                    plan.breakdown.forEach { source ->
+                        EvidenceMetric(source, Modifier.weight(1f).fillMaxHeight(), labelLines = labelLines)
+                    }
                 }
             }
         }
@@ -786,30 +809,78 @@ private fun WhyCard(plan: AlarmPlanView, onInfo: (() -> Unit)?) {
     }
 }
 
-/** Same source and amount in both default and large-text layouts. */
+/**
+ * Same source and amount in both default and large-text layouts.
+ *
+ * 근거 글은 [SOURCE_LINES_ROW](세로로 쌓으면 [SOURCE_LINES_STACKED]) 줄 자리를 늘 잡는다 — "고정 · 기본 여유" 와
+ * "고정 예상 · 기록 12회로 보정" 이 같은 크기의 상자에 들어간다. 더 길면 줄이 늘지만 한 줄의 상자는 함께 늘어 옆 상자의
+ * 자리는 그대로다. 이름은 [labelLines] 줄 자리를 잡는다(같은 줄의 상자끼리 같은 값).
+ */
 @Composable
-private fun EvidenceMetric(source: PlanRow, modifier: Modifier, horizontal: Boolean = false) {
+private fun EvidenceMetric(source: PlanRow, modifier: Modifier, horizontal: Boolean = false, labelLines: Int = 1) {
     Column(
         modifier.clip(RoundedCornerShape(JitRadius.Card)).background(JitColor.Surface2)
-            .padding(horizontal = 10.dp, vertical = 12.dp)
+            .padding(horizontal = METRIC_PAD_H, vertical = 12.dp)
             .testTag("plan_metric_${source.kind.name}").semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (horizontal) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(source.label, color = JitColor.TextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text(source.label, color = JitColor.TextSecondary, fontSize = METRIC_LABEL_SP.sp,
+                    style = wordWrapped(), modifier = Modifier.weight(1f))
                 Text(com.swpp.wakeup.domain.model.AlarmTimeChoice.minutesLabel(source.minutes),
-                    color = JitColor.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    color = JitColor.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         } else {
-            Text(source.label, color = JitColor.TextSecondary, fontSize = 12.sp)
+            Text(
+                source.label, color = JitColor.TextSecondary, fontSize = METRIC_LABEL_SP.sp, style = wordWrapped(),
+                minLines = labelLines, maxLines = METRIC_LABEL_MAX_LINES, overflow = TextOverflow.Ellipsis,
+            )
             Text(com.swpp.wakeup.domain.model.AlarmTimeChoice.minutesLabel(source.minutes),
-                color = JitColor.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                color = JitColor.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        Text(source.sourceLabel ?: "근거를 확인하고 있어요", color = JitColor.TextSecondary, fontSize = 12.sp)
+        Text(
+            source.sourceLabel ?: "근거를 확인하고 있어요", color = JitColor.TextSecondary, fontSize = 12.sp,
+            style = wordWrapped(balanced = false),
+            minLines = if (horizontal) SOURCE_LINES_STACKED else SOURCE_LINES_ROW,
+        )
     }
 }
+
+/**
+ * 한글을 어절(띄어쓰기) 단위로 접는다. 기본값은 글자 단위라 좁은 타일 · 상자에서 "일정 수 / 정" 처럼 낱말이 갈린다.
+ * 어절 단위 줄바꿈(`WordBreak.Phrase`, API 33 이상 — minSdk 34)은 글의 언어가 한국어일 때만 듣는다. 기기 언어가
+ * 영어여도 같게 접히도록 언어를 한국어로 둔다(앱 글은 모두 한국어다). 한 어절이 한 줄보다 길면 그 안에서 접힌다.
+ *
+ * @param balanced 두 줄의 길이를 고르게 한다(짧은 이름). 긴 근거 글은 앞줄부터 채운다 — 고르게 하면 "·" 가 줄 머리로 간다
+ */
+@Composable
+private fun wordWrapped(balanced: Boolean = true): androidx.compose.ui.text.TextStyle =
+    androidx.compose.material3.LocalTextStyle.current.copy(
+        lineBreak = if (balanced) {
+            androidx.compose.ui.text.style.LineBreak.Heading
+        } else {
+            androidx.compose.ui.text.style.LineBreak(
+                strategy = androidx.compose.ui.text.style.LineBreak.Strategy.Simple,
+                strictness = androidx.compose.ui.text.style.LineBreak.Strictness.Strict,
+                wordBreak = androidx.compose.ui.text.style.LineBreak.WordBreak.Phrase,
+            )
+        },
+        localeList = androidx.compose.ui.text.intl.LocaleList("ko-KR"),
+    )
+
+/** 근거 상자 사이 · 안쪽 좌우 여백 */
+private val METRIC_GAP = 8.dp
+private val METRIC_PAD_H = 10.dp
+
+/** 근거 상자의 이름 글자 크기와 최대 줄 수 */
+private const val METRIC_LABEL_SP = 12
+private const val METRIC_LABEL_MAX_LINES = 2
+
+/** 근거 글이 늘 잡는 줄 수. 지금 문구("측정 · 준비 기록" ~ "고정 예상 · 기록 12회로 보정")가 360dp 에서 이 안에 든다 */
+private const val SOURCE_LINES_ROW = 3
+private const val SOURCE_LINES_STACKED = 2
 
 /**
  * 눈금 줄: 시각(위) · 이름(아래). 기상은 왼쪽 끝, 시작은 오른쪽 끝, 출발 · 도착은 경계에 오른쪽 정렬.
@@ -832,7 +903,10 @@ private fun TickRow(points: List<AlarmConfirmView.Point>) {
     }
 }
 
-/** 타일 하나: Surface2 · 모서리 14 · 아이콘 18dp + 11sp(누르는 영역 48dp 이상) */
+/**
+ * 타일 하나: Surface2 · 모서리 14 · 아이콘 18dp + 12sp(누르는 영역 48dp 이상). 줄의 가장 높은 타일에 높이를 맞춘다 —
+ * 넷이 한 줄이라 360dp · 큰 글자에서는 이름이 두 줄로 접힌다(자르지 않는다).
+ */
 @Composable
 private fun ActionTile(
     icon: ImageVector,
@@ -846,17 +920,28 @@ private fun ActionTile(
     val color = if (enabled) tint else JitColor.Track
     Column(
         modifier = modifier
+            .fillMaxHeight()
             .clip(RoundedCornerShape(14.dp))
             .background(JitColor.Surface2)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .testTag(tag)
             .heightIn(min = 48.dp)
-            .padding(vertical = 9.dp),
+            // 좌우 여백을 줄여 360dp · 글자 1.5배에서도 "불러오는" 한 어절이 한 줄에 든다
+            .padding(horizontal = 2.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-        Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(
+            text = label,
+            color = color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            style = wordWrapped(),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
