@@ -28,7 +28,7 @@ class Iter5AlarmChoiceTest {
         var retries = 0
         compose.setContent { JitTheme {
             AlarmTimeSheet(
-                subtitle = null, options = sameClock, onConfirm = { savedKey = it }, onDismiss = {},
+                subtitle = null, options = sameClock, onConfirm = { key, _ -> savedKey = key }, onDismiss = {},
                 initialMinutesOfDay = 430, startMinutesOfDay = 540, customSupported = true,
                 userAlarm = true, loading = loading.value, canWrite = ready.value, error = error.value,
                 onRetry = { retries++ },
@@ -73,9 +73,9 @@ class Iter5AlarmChoiceTest {
     private fun show(userAlarm: Boolean = false) = compose.setContent {
         JitTheme {
             AlarmTimeSheet(
-                subtitle = "수업", options = sameClock, onConfirm = { savedKey = it }, onDismiss = {},
+                subtitle = "수업", options = sameClock, onConfirm = { key, _ -> savedKey = key }, onDismiss = {},
                 initialMinutesOfDay = 430, startMinutesOfDay = 540, customSupported = true,
-                userAlarm = userAlarm, onConfirmCustom = { savedClock = it },
+                userAlarm = userAlarm, onConfirmCustom = { clock, _ -> savedClock = clock },
             )
         }
     }
@@ -117,9 +117,9 @@ class Iter5AlarmChoiceTest {
         val loaded = mutableStateOf<RiskOptionsView?>(null)
         compose.setContent { JitTheme {
             AlarmTimeSheet(
-                subtitle = null, options = loaded.value, onConfirm = { savedKey = it }, onDismiss = {},
+                subtitle = null, options = loaded.value, onConfirm = { key, _ -> savedKey = key }, onDismiss = {},
                 initialMinutesOfDay = 430, startMinutesOfDay = 540, customSupported = true,
-                onConfirmCustom = { savedClock = it },
+                onConfirmCustom = { clock, _ -> savedClock = clock },
             )
         } }
         compose.runOnIdle { loaded.value = sameClock }
@@ -131,9 +131,9 @@ class Iter5AlarmChoiceTest {
         val clock = mutableStateOf<Int?>(null)
         compose.setContent { JitTheme {
             AlarmTimeSheet(
-                subtitle = null, options = sameClock, onConfirm = { savedKey = it }, onDismiss = {},
+                subtitle = null, options = sameClock, onConfirm = { key, _ -> savedKey = key }, onDismiss = {},
                 initialMinutesOfDay = clock.value, startMinutesOfDay = 540, customSupported = true,
-                onConfirmCustom = { savedClock = it }, selectionKey = 1,
+                onConfirmCustom = { clock, _ -> savedClock = clock }, selectionKey = 1,
             )
         } }
         compose.onNodeWithTag("alarm_time_quick_normal").performClick()
@@ -147,9 +147,9 @@ class Iter5AlarmChoiceTest {
         val clock = mutableStateOf<Int?>(null)
         compose.setContent { JitTheme {
             AlarmTimeSheet(
-                subtitle = null, options = sameClock, onConfirm = { savedKey = it }, onDismiss = {},
+                subtitle = null, options = sameClock, onConfirm = { key, _ -> savedKey = key }, onDismiss = {},
                 initialMinutesOfDay = clock.value, startMinutesOfDay = 540, customSupported = true,
-                onConfirmCustom = { savedClock = it }, selectionKey = 1,
+                onConfirmCustom = { clock, _ -> savedClock = clock }, selectionKey = 1,
             )
         } }
         compose.runOnIdle { clock.value = 480 }
@@ -162,9 +162,9 @@ class Iter5AlarmChoiceTest {
         val event = mutableStateOf(1L)
         compose.setContent { JitTheme {
             AlarmTimeSheet(
-                subtitle = null, options = sameClock, onConfirm = { savedKey = it }, onDismiss = {},
+                subtitle = null, options = sameClock, onConfirm = { key, _ -> savedKey = key }, onDismiss = {},
                 initialMinutesOfDay = 430, startMinutesOfDay = 540, customSupported = true,
-                onConfirmCustom = { savedClock = it }, selectionKey = event.value,
+                onConfirmCustom = { clock, _ -> savedClock = clock }, selectionKey = event.value,
             )
         } }
         compose.onNodeWithTag("alarm_time_quick_normal").performClick()

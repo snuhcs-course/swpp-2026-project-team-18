@@ -191,6 +191,13 @@ fun AlarmDecisionScreen(
     confirmBusy: Boolean = false,
     /** 직접 정한 시각일 때 [추천 시각으로 되돌리기](BE-H3b) */
     onRevertAlarm: () -> Unit = {},
+    /**
+     * 반복 회차의 알람 범위(알파 피드백 12-01, [com.swpp.wakeup.data.repository.RecurrenceScope.alarmChoices]). 비어 있으면
+     * 묻지 않고 [onRevertAlarm] 을 부른다(반복이 아니거나 서버가 알람 범위를 모름).
+     */
+    alarmScopes: List<EventScope> = emptyList(),
+    /** 되돌리기 시트에서 고른 범위로 되돌린다 */
+    onRevertAlarmScoped: (EventScope) -> Unit = {},
     /** ④에서도 다시 계산된 시각을 확인해요(I5-05). */
     onConfirmAlarm: () -> Unit = {},
     /** 남은 시간을 셀 지금 시각. 테스트가 고정한다 */
@@ -199,6 +206,7 @@ fun AlarmDecisionScreen(
     onNeedSegments: (Long, String?) -> Unit = { _, _ -> },
 ) {
     var askDeleteScope by rememberSaveable { mutableStateOf(false) }
+    var askRevertScope by rememberSaveable { mutableStateOf(false) }
     // Partly AI-generated (Claude) — i 시트(Figma `548:1798`)
     var showOnTime by rememberSaveable { mutableStateOf(false) }
     val onTimeSpec = plan?.let(::onTimeSpecOf)
@@ -234,6 +242,17 @@ fun AlarmDecisionScreen(
                 onDeleteScoped(scope)
             },
             onDismiss = { askDeleteScope = false },
+        )
+    }
+    if (askRevertScope && alarmScopes.isNotEmpty()) {
+        RecurrenceScopeSheet(
+            action = ScopeAction.ALARM_REVERT,
+            choices = alarmScopes,
+            onChoose = { scope ->
+                askRevertScope = false
+                onRevertAlarmScoped(scope)
+            },
+            onDismiss = { askRevertScope = false },
         )
     }
     // 화면 전체가 한 스크롤이다. 시각 바꾸기 · 확인은 알람 카드 안에, 타일 넷은 맨 끝에 있다(알파 피드백 12-01:
@@ -288,7 +307,8 @@ fun AlarmDecisionScreen(
                     onChangeTime = if (plan.skipped) null else onChangeRisk,
                     onProbabilityClick = openProbability,
                     canRevert = serverSupportsConfirm && !confirmBusy,
-                    onRevert = onRevertAlarm,
+                    // 반복 회차면 "이 일정만 / 이후 일정 모두" 를 먼저 묻는다.
+                    onRevert = { if (alarmScopes.isNotEmpty()) askRevertScope = true else onRevertAlarm() },
                     onConfirm = onConfirmAlarm,
                     confirmBusy = confirmBusy,
                     // [이 알람 확인] 도 카드 안에 둔다. 아직 울리지 않은 알람만 확인할 수 있다(I5-05).

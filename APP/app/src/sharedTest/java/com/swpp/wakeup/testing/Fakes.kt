@@ -318,7 +318,7 @@ open class FakeEventsApi : EventsApi {
     override suspend fun riskOptions(id: Long): Response<RiskOptionsDto> = unexpected("riskOptions")
     override suspend fun setAlarmTime(id: Long, body: com.swpp.wakeup.data.remote.AlarmTimeRequest): Response<EventDto> =
         unexpected("setAlarmTime")
-    override suspend fun clearAlarmTime(id: Long): Response<EventDto> = unexpected("clearAlarmTime")
+    override suspend fun clearAlarmTime(id: Long, scope: String?): Response<EventDto> = unexpected("clearAlarmTime")
     override suspend fun confirmAlarm(id: Long, body: com.swpp.wakeup.data.remote.AlarmConfirmRequest): Response<EventDto> =
         unexpected("confirmAlarm")
     override suspend fun acceptAlarmProposal(id: Long, body: com.swpp.wakeup.data.remote.AlarmProposalAnswer): Response<EventDto> =

@@ -2,8 +2,12 @@
 package com.swpp.wakeup.ui.alarm
 
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Spacer
+import com.swpp.wakeup.data.repository.EventScope
 import com.swpp.wakeup.domain.model.UserAlarmRule
+import com.swpp.wakeup.ui.events.RecurrenceScopeSheet
+import com.swpp.wakeup.ui.events.ScopeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,6 +68,10 @@ import com.swpp.wakeup.ui.theme.JitColor
  * 보인다. 직접 정한 알람이면 위에 "직접 정한 시각" 과 [추천 시각으로 되돌리기] 가 붙는다.
  * 세 칸을 누르면 휠도 그 시각으로 움직인다.
  *
+ * 반복 일정의 회차면([scopeChoices] 가 있으면) [맞추기] · [기본 추천으로 되돌리기] 를 누른 뒤 일정 수정 · 삭제와 같은
+ * "이 일정만 / 이후 일정 모두" 시트([RecurrenceScopeSheet])를 띄우고, 고른 범위를 콜백에 넘긴다(알파 피드백 12-01).
+ * 빠르게 고르기 칸과 휠 시각이 같은 질문을 한다. 비어 있으면 묻지 않고 범위 없이(그 회차만) 넘긴다.
+ *
  * @param recommendedKey "추천" 을 붙일 칸. 일정 종류 기본값에서 온 τ 다
  * @param goalTau 색을 가르는 목표치. 적용 중인 τ
  * @param initialMinutesOfDay 휠이 처음 가리킬 시각(지금 알람). 없으면 추천 칸
@@ -74,7 +82,8 @@ import com.swpp.wakeup.ui.theme.JitColor
 fun AlarmTimeSheet(
     subtitle: String?,
     options: RiskOptionsView?,
-    onConfirm: (key: String) -> Unit,
+    /** 빠르게 고르기 칸으로 저장. 범위는 반복 회차에서 고른 것, 아니면 null */
+    onConfirm: (key: String, scope: EventScope?) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     recommendedKey: String? = null,
@@ -92,17 +101,35 @@ fun AlarmTimeSheet(
     onHelp: (() -> Unit)? = null,
     /** 서버가 직접 정한 시각을 받는가(0.21.0 이상, [UserAlarmRule.supported]) */
     customSupported: Boolean = false,
-    /** 세 칸 밖의 시각(0~1439 분)으로 맞추기 */
-    onConfirmCustom: (minutesOfDay: Int) -> Unit = {},
+    /** 세 칸 밖의 시각(0~1439 분)으로 맞추기. 범위는 [onConfirm] 과 같다 */
+    onConfirmCustom: (minutesOfDay: Int, scope: EventScope?) -> Unit = { _, _ -> },
     /** 지금 알람이 직접 정한 시각인가(서버 `alarm_source == "user"`) */
     userAlarm: Boolean = false,
-    /** [추천 시각으로 되돌리기]. [userAlarm] 이고 [customSupported] 일 때만 보인다 */
-    onRevert: () -> Unit = {},
+    /** [추천 시각으로 되돌리기]. [userAlarm] 이고 [customSupported] 일 때만 보인다. 범위는 [onConfirm] 과 같다 */
+    onRevert: (scope: EventScope?) -> Unit = {},
     /** An explicit risk preset can also be reset to the event's true default. */
     canRestoreDefault: Boolean = false,
     /** Scope edits to an event, independently from an asynchronously arriving plan clock. */
     selectionKey: Long? = null,
+    /**
+     * 반복 회차에서 물을 범위([com.swpp.wakeup.data.repository.RecurrenceScope.alarmChoices]). 반복이 아니거나 서버가
+     * 알람 범위를 모르면(0.23.0 미만) 비어 있고, 그때는 묻지 않는다.
+     */
+    scopeChoices: List<EventScope> = emptyList(),
 ) {
+    // 반복 회차는 [맞추기] · [되돌리기] 뒤에 범위를 묻는다. 고르기 전에는 아무것도 보내지 않는다.
+    var asking by remember(selectionKey) { mutableStateOf<AskedSave?>(null) }
+    val commit: (AskedSave, EventScope?) -> Unit = { asked, scope ->
+        when (asked) {
+            is AskedSave.Preset -> onConfirm(asked.key, scope)
+            is AskedSave.Custom -> onConfirmCustom(asked.minutesOfDay, scope)
+            AskedSave.Revert -> onRevert(scope)
+        }
+    }
+    val request: (AskedSave) -> Unit = { asked ->
+        if (scopeChoices.isEmpty()) commit(asked, null) else asking = asked
+    }
+
     val quickPicks = AlarmTimeChoice.quickPicks(options, recommendedKey ?: options?.recommendedKey)
     val cells = quickPicks.options
     val recommended = quickPicks.recommendedKey?.let { key -> cells.firstOrNull { it.key == key } }
@@ -218,7 +245,7 @@ fun AlarmTimeSheet(
                     if (customSupported) {
                         com.swpp.wakeup.ui.common.JitSecondaryButton(
                             label = "기본 추천으로 되돌리기",
-                            onClick = onRevert,
+                            onClick = { request(AskedSave.Revert) },
                             enabled = !saving && !loading && canWrite,
                             modifier = Modifier.fillMaxWidth().testTag("alarm_time_revert"),
                         )
@@ -347,8 +374,8 @@ fun AlarmTimeSheet(
                     tag = "alarm_time_confirm",
                     onClick = {
                         when (save) {
-                            is UserAlarmRule.Save.Preset -> onConfirm(save.key)
-                            is UserAlarmRule.Save.Custom -> onConfirmCustom(save.minutesOfDay)
+                            is UserAlarmRule.Save.Preset -> request(AskedSave.Preset(save.key))
+                            is UserAlarmRule.Save.Custom -> request(AskedSave.Custom(save.minutesOfDay))
                             UserAlarmRule.Save.Locked, UserAlarmRule.Save.AfterStart -> Unit
                         }
                     },
@@ -359,6 +386,51 @@ fun AlarmTimeSheet(
             }
         }
     }
+
+    // 일정 수정 · 삭제와 같은 범위 시트(iter4 A2). 알람 시트 위에 뜬다.
+    asking?.let { asked ->
+        RecurrenceScopeSheet(
+            action = if (asked == AskedSave.Revert) ScopeAction.ALARM_REVERT else ScopeAction.ALARM,
+            choices = scopeChoices,
+            detail = when (asked) {
+                is AskedSave.Custom -> AlarmScopeText.customDetail(asked.minutesOfDay, startMinutesOfDay)
+                is AskedSave.Preset -> AlarmScopeText.presetDetail(
+                    saveCells.firstOrNull { it.key == asked.key }?.let { AlarmTimeChoice.quickLabel(it.key, it.label) },
+                )
+                AskedSave.Revert -> null
+            },
+            onChoose = { scope ->
+                asking = null
+                commit(asked, scope)
+            },
+            onDismiss = { asking = null },
+        )
+    }
+}
+
+/** 범위를 묻는 동안 기다리는 저장 */
+private sealed interface AskedSave {
+    data class Preset(val key: String) : AskedSave
+    data class Custom(val minutesOfDay: Int) : AskedSave
+    data object Revert : AskedSave
+}
+
+// Partly AI-generated (Claude)
+/** 반복 회차의 알람 범위 시트에 덧붙이는 한 줄(알파 피드백 12-01). 이후 회차가 어떻게 바뀌는지 미리 말한다 */
+internal object AlarmScopeText {
+
+    /**
+     * 휠 시각: 서버는 이후 회차를 **같은 간격**(일정 시작 몇 분 전)으로 맞춘다.
+     * "이후 일정 모두를 고르면 이후 일정도 시작 1시간 30분 전에 울려요." 시작을 모르거나 시작 뒤 시각이면 null
+     */
+    fun customDetail(pickedMinutes: Int, startMinutes: Int?): String? {
+        val lead = startMinutes?.let { AlarmTimeChoice.availableMinutes(pickedMinutes, it) }?.takeIf { it > 0 } ?: return null
+        return "이후 일정 모두를 고르면 이후 일정도 시작 ${AlarmTimeChoice.minutesLabel(lead)} 전에 울려요."
+    }
+
+    /** 빠르게 고르기 칸: 이후 회차도 같은 칸으로 계산한다. "이후 일정 모두를 고르면 이후 일정도 같은 단계(보통)로 맞춰요." */
+    fun presetDetail(label: String?): String =
+        "이후 일정 모두를 고르면 이후 일정도 같은 단계${label?.let { "($it)" } ?: ""}로 맞춰요."
 }
 
 /** 휠이 가리킬 기본 시각(오전 7:00). 지금 알람도 추천도 없을 때만 쓴다 */
