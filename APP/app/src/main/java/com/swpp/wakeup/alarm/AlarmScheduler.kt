@@ -55,6 +55,7 @@ class AlarmScheduler(private val context: Context) {
         store.replaceAll(upcoming)
         upcoming.forEach { register(it) }
         syncProposalDeadlines(before, upcoming, now)
+        syncLate(schedules, upcoming, now)
 
         // Partly AI-generated (Claude) — 등록 시각이 새로 생기거나 바뀐 일정만 기록한다
         // (db-schema.md A3 `scheduled`). 같은 시각으로 다시 등록한 것은 남기지 않는다.
@@ -91,6 +92,14 @@ class AlarmScheduler(private val context: Context) {
         store.upsert(next)
         register(next)
         Log.i(TAG, "알람 미루기: 일정 ${next.eventId} → ${minutes}분 뒤 (${next.alarmLabel})")
+
+        // Partly AI-generated (Claude) — 미룬 알람이 늦음 알람과 같은 분이거나 뒤면 늦음 알람을 거둔다. 미룬 알람이
+        // "지금 나가도 늦을 수 있어요" 를 달고 울린다([LateAlarmPlan] 규칙 4). 같은 분에 둘이 울리지 않는다.
+        store.findLate(next.eventId)?.takeUnless { LateAlarmPlan.keepAfterSnooze(it, next) }?.let {
+            cancelLatePendingIntent(it.eventId)
+            store.removeLate(it.eventId)
+            Log.i(TAG, "미룬 알람이 늦음 알람(${it.alarmLabel})을 넘어서 합친다: 일정 ${it.eventId}")
+        }
     }
 
     /**
@@ -112,7 +121,13 @@ class AlarmScheduler(private val context: Context) {
 
         alive.forEach { register(it) }
         syncProposalDeadlines(emptyList(), alive, now)
-        Log.i(TAG, "알람 복원: ${alive.size}건 (만료 ${expired.size}건 버림)")
+
+        // Partly AI-generated (Claude) — 늦음 알람도 다시 건다. 꺼진 동안 지난 것은 버린다(지난 "늦어요" 는 쓸모가 없다).
+        val (lateAlive, lateExpired) = store.lateAll().partition { it.alarmAtMillis > now }
+        if (lateExpired.isNotEmpty()) store.replaceLate(lateAlive)
+        lateAlive.forEach { registerLate(it) }
+
+        Log.i(TAG, "알람 복원: ${alive.size}건 (만료 ${expired.size}건 버림), 늦음 알람 ${lateAlive.size}건")
         return alive.size
     }
 
@@ -137,6 +152,8 @@ class AlarmScheduler(private val context: Context) {
         val alive = store.all().filter { it.alarmAtMillis > now }
         alive.forEach { register(it) }
         syncProposalDeadlines(emptyList(), alive, now)
+        // 늦음 알람도 같은 이유로 사본을 고치지 않고 다시 건다. (Partly AI-generated (Claude))
+        store.lateAll().filter { it.alarmAtMillis > now }.forEach { registerLate(it) }
         Log.i(TAG, "앱 시작 재등록: ${alive.size}건")
         return alive.size
     }
@@ -195,6 +212,26 @@ class AlarmScheduler(private val context: Context) {
     fun cancel(eventId: Long) {
         cancelPendingIntent(eventId)
         store.remove(eventId)
+        // 그 일정의 늦음 알람도 푼다. "안 감" 이면 지금 나가도 늦다고 울릴 일이 없다. (Partly AI-generated (Claude))
+        cancelLatePendingIntent(eventId)
+        store.removeLate(eventId)
+    }
+
+    // Partly AI-generated (Claude)
+    /**
+     * 그 일정의 늦음 알람을 끝낸다. 출발 · 도착을 봤을 때([LateAlarms.settle])와 늦음 알람이 울렸을 때 부른다.
+     * 동기화가 마지막 출발 시각을 다시 보내도 걸지 않는다(일정마다 한 번).
+     */
+    fun settleLate(eventId: Long) {
+        cancelLatePendingIntent(eventId)
+        store.removeLate(eventId)
+        store.settleLate(eventId)
+    }
+
+    /** 걸어 둔 늦음 알람. 울릴 시각 오름차순 */
+    fun registeredLate(): List<AlarmSchedule> {
+        val now = System.currentTimeMillis()
+        return store.lateAll().filter { it.alarmAtMillis > now }
     }
 
     // Partly AI-generated (Claude)
@@ -223,6 +260,8 @@ class AlarmScheduler(private val context: Context) {
         val scheduled = store.all()
         scheduled.forEach { cancelPendingIntent(it.eventId) }
         store.replaceAll(emptyList())
+        store.lateAll().forEach { cancelLatePendingIntent(it.eventId) }
+        store.replaceLate(emptyList())
         Log.i(TAG, "알람 전체 해제: ${scheduled.size}건")
         return scheduled.size
     }
@@ -269,6 +308,61 @@ class AlarmScheduler(private val context: Context) {
     }
 
     // --- 내부 -------------------------------------------------------------
+
+    // Partly AI-generated (Claude)
+    /**
+     * 늦음 알람을 서버 계획으로 다시 맞춘다([LateAlarmPlan.toArm]). 기상 알람처럼 전부 풀고 다시 건다.
+     * 서버 목록에는 기상 알람이 이미 울린 일정도 들어 있다 — 늦음 알람은 대개 그 뒤에 울린다.
+     */
+    private fun syncLate(schedules: List<AlarmSchedule>, upcoming: List<AlarmSchedule>, nowMillis: Long) {
+        store.lateAll().forEach { cancelLatePendingIntent(it.eventId) }
+        val late = LateAlarmPlan.toArm(
+            schedules = schedules,
+            upcomingWake = upcoming,
+            settledEventIds = store.lateSettledIds(nowMillis),
+            nowMillis = nowMillis,
+            horizonMillis = HORIZON_MILLIS,
+            max = MAX_REGISTERED,
+        )
+        store.replaceLate(late)
+        late.forEach { registerLate(it) }
+        late.firstOrNull()?.let { Log.i(TAG, "늦음 알람 ${late.size}건 (가장 이른 것 일정 ${it.eventId} ${it.alarmLabel})") }
+    }
+
+    /**
+     * 늦음 알람 등록. 기상 알람처럼 `setAlarmClock` 이다 — Doze 를 뚫고, 수신기가 알람 서비스를 띄울 수 있다(정확 알람의
+     * 포그라운드 서비스 시작 예외). 상태바의 다음 알람에도 보인다.
+     */
+    private fun registerLate(schedule: AlarmSchedule) {
+        val am = manager ?: return
+        val show = PendingIntent.getActivity(
+            context,
+            AlarmRequestCodes.lateShow(schedule.eventId),
+            Intent(context, com.swpp.wakeup.MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        runCatching {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(schedule.alarmAtMillis, show), lateFirePendingIntent(schedule.eventId))
+        }.onFailure { Log.w(TAG, "늦음 알람을 걸지 못했다: 일정 ${schedule.eventId}", it) }
+    }
+
+    private fun cancelLatePendingIntent(eventId: Long) {
+        manager?.cancel(lateFirePendingIntent(eventId))
+    }
+
+    /** 늦음 알람 발화용. 기상 알람과 requestCode 구간 · data URI 가 달라 서로 덮거나 지우지 않는다 */
+    private fun lateFirePendingIntent(eventId: Long): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            AlarmRequestCodes.late(eventId),
+            Intent(context, AlarmReceiver::class.java).apply {
+                action = AlarmReceiver.ACTION_FIRE
+                putExtra(AlarmReceiver.EXTRA_EVENT_ID, eventId)
+                putExtra(AlarmReceiver.EXTRA_LATE, true)
+                data = android.net.Uri.parse(AlarmRequestCodes.lateUri(eventId))
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     /** 답을 기다리는 제안마다 마감에 깨어나는 작업을 건다. 이전 것은 지운다(제안이 사라졌거나 답했으면 다시 걸지 않음) */
     private fun syncProposalDeadlines(before: List<AlarmSchedule>, upcoming: List<AlarmSchedule>, nowMillis: Long) {
@@ -367,13 +461,20 @@ internal object AlarmRequestCodes {
     /** 제안 마감 작업의 requestCode 구간. 알람 · 표시와 겹치지 않게 */
     const val DEADLINE_OFFSET = 4_000_000
 
+    /** 늦음 알람 발화 · 표시의 requestCode 구간(Partly AI-generated (Claude)) */
+    const val LATE_OFFSET = 2_000_000
+    const val LATE_SHOW_OFFSET = 3_000_000
+
     fun fire(eventId: Long): Int = eventId.toInt()
     fun show(eventId: Long): Int = SHOW_OFFSET + eventId.toInt()
     fun deadline(eventId: Long): Int = DEADLINE_OFFSET + eventId.toInt()
+    fun late(eventId: Long): Int = LATE_OFFSET + eventId.toInt()
+    fun lateShow(eventId: Long): Int = LATE_SHOW_OFFSET + eventId.toInt()
 
     /** Intent 동등성은 extras 를 보지 않는다. data 를 달리 둬야 일정별로 다른 PendingIntent 가 된다. */
     fun fireUri(eventId: Long): String = "jit://alarm/$eventId"
     fun deadlineUri(eventId: Long): String = "jit://proposal/$eventId"
+    fun lateUri(eventId: Long): String = "jit://late/$eventId"
 }
 
 /** 알람 숫자(12시간제). "AM"/"PM" 코드와 짝이고, 화면에서는 ClockText 로 낸다. `EventRepository` 의 형식과 같아야 한다. */

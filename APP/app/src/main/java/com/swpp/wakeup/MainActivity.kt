@@ -125,8 +125,10 @@ import com.swpp.wakeup.ui.settings.HomesScreen
 import com.swpp.wakeup.ui.settings.PermissionsScreen
 import com.swpp.wakeup.ui.settings.SettingsScreen
 import com.swpp.wakeup.ui.settings.openPermissionSettings
+import com.swpp.wakeup.ui.settings.readDevicePermissions
 import com.swpp.wakeup.ui.settings.rememberDevicePermissions
 import com.swpp.wakeup.ui.routines.BlockDraftSheet
+import com.swpp.wakeup.data.local.FirstRunGuideStore
 import com.swpp.wakeup.data.local.SessionState
 import com.swpp.wakeup.ui.routines.RoutineEditorScreen
 import com.swpp.wakeup.ui.theme.JitColor
@@ -224,6 +226,12 @@ class MainActivity : ComponentActivity() {
         openEventId?.let { outState.putLong(STATE_OPEN_EVENT, it) }
         reviewArrivalEventId?.let { outState.putLong(STATE_REVIEW_ARRIVAL, it) }
         openReportWeek?.let { outState.putString(STATE_OPEN_REPORT_WEEK, it.toString()) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 알람이 소리를 내는 중이면 알람 화면을 띄운다(잠금 화면 권한 · 알림이 모두 꺼진 기기). (Partly AI-generated (Claude))
+        com.swpp.wakeup.alarm.AlarmRingSession.showScreenIfRinging(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -428,9 +436,23 @@ private fun MainHost(
     val context = LocalContext.current
     // 소셜 연결(설정)의 SDK 창을 띄울 화면
     val activity = LocalActivity.current
+    // Partly AI-generated (Claude) — 잠금 화면 알람(Android 14 전체 화면 알림)은 대화상자로 줄 수 없다. 알림 · 위치를 물은
+    // 다음 같은 단계에서 한 번 설명하고 기기 설정을 열어 준다(알파 테스트 12-01). 그 뒤로는 홈 안내와 알림·권한 줄이 맡는다.
+    var askFullScreen by remember { mutableStateOf(false) }
+    val checkFullScreen: () -> Unit = {
+        val device = readDevicePermissions(context)
+        askFullScreen = MeTabLogic.shouldAskFullScreen(
+            notifications = device.notifications,
+            fullScreen = device.fullScreen,
+            askedBefore = FirstRunGuideStore(context).fullScreenAsked(),
+        )
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { /* 결과는 화면에서 다시 확인한다. 거부해도 앱은 동작한다 */ }
+    ) {
+        // 결과는 화면에서 다시 확인한다. 거부해도 앱은 동작한다
+        checkFullScreen()
+    }
 
     LaunchedEffect(Unit) {
         val missing = buildList {
@@ -444,7 +466,19 @@ private fun MainHost(
                 addAll(LocationPermissions.REQUESTED)
             }
         }
-        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
+        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray()) else checkFullScreen()
+    }
+
+    if (askFullScreen) {
+        val answer: (Boolean) -> Unit = { open ->
+            askFullScreen = false
+            FirstRunGuideStore(context).markFullScreenAsked()
+            if (open) openPermissionSettings(context, MeTabLogic.PermissionKind.FULL_SCREEN)
+        }
+        com.swpp.wakeup.ui.settings.FullScreenAlarmDialog(
+            onOpenSettings = { answer(true) },
+            onLater = { answer(false) },
+        )
     }
 
     // 환영 문구. 로그인에서 넘어온 경우에만 한 번 띄운다.
@@ -898,43 +932,49 @@ private fun MainHost(
             when (val route = target.current) {
                 // 홈 다시 그림(iter4 H2-2, Figma `540:123`). 리포트 · 아침 루틴 · 캘린더 가져오기 입구는
                 // 리포트 탭과 내 정보 탭으로 옮겼다. ? 는 도움말(H2-4)이다.
-                AppRoute.Home -> HomeScreen(
-                    notificationsEnabled = rememberDevicePermissions().notifications,
-                    onEnableNotifications = { com.swpp.wakeup.ui.settings.openPermissionSettings(context, MeTabLogic.PermissionKind.NOTIFICATIONS) },
-                    state = state,
-                    onEventClick = { viewModel.openAlarmDecision(it.id) },
-                    onAlarmToggle = viewModel::setAlarmEnabled,
-                    onAddEventClick = viewModel::onAddEventClick,
-                    onSetHomeClick = {
-                        viewModel.resetHomeSetup()
-                        viewModel.openHomeSetup()
-                    },
-                    onMorningClick = viewModel::openMorning,
-                    onRoutineClick = viewModel::openRoutineEditor,
-                    onConfirmNextAlarm = if (UserAlarmRule.supported(ServerWarmup.serverVersion)) {
-                        { event -> viewModel.confirmAlarm(event.id, event.alarmAtMillis?.let { java.time.Instant.ofEpochMilli(it).toString() }) }
-                    } else null,
-                    confirmBusyId = confirmBusyId,
-                    onRetry = { viewModel.refresh() },
-                    modifier = Modifier.padding(innerPadding),
-                    // [시각 바꾸기] → 알람 시각 바꾸기 바텀시트(H2-3).
-                    onChangeAlarmTime = { viewModel.openAlarmTimeSheet(it.id) },
-                    onMissedTrackClick = viewModel::startMissedAlarmTracking,
-                    onMissedDismiss = viewModel::dismissMissedAlarm,
-                    onHelpClick = { viewModel.openHelp() },
-                    onSwitchRoute = { event ->
-                        event.fasterRoute?.let { viewModel.applyFasterRoute(event.id, it.routeKey, it.alarmAtMillis) }
-                    },
-                    trackingEventId = trackingEventId,
-                    trackingInTransit = trackingSnapshot?.let {
-                        it.eventId == trackingEventId && it.phase != com.swpp.wakeup.sensing.TripGeofence.Phase.BEFORE_DEPARTURE
-                    } == true,
-                    onRestartTracking = viewModel::restartOngoingTracking,
-                    onAnswerProposal = { event, accept ->
-                        event.proposal?.let { viewModel.answerProposal(event.id, it, accept) }
-                    },
-                    proposalBusyId = proposalBusyId,
-                )
+                AppRoute.Home -> {
+                    val devicePermissions = rememberDevicePermissions()
+                    HomeScreen(
+                        notificationsEnabled = devicePermissions.notifications,
+                        onEnableNotifications = { com.swpp.wakeup.ui.settings.openPermissionSettings(context, MeTabLogic.PermissionKind.NOTIFICATIONS) },
+                        // 잠금 화면 알람이 꺼져 있으면 홈 위에 [켜기] 안내(알파 테스트 12-01). (Partly AI-generated (Claude))
+                        fullScreenAlarmAllowed = devicePermissions.fullScreen,
+                        onEnableFullScreenAlarm = { com.swpp.wakeup.ui.settings.openPermissionSettings(context, MeTabLogic.PermissionKind.FULL_SCREEN) },
+                        state = state,
+                        onEventClick = { viewModel.openAlarmDecision(it.id) },
+                        onAlarmToggle = viewModel::setAlarmEnabled,
+                        onAddEventClick = viewModel::onAddEventClick,
+                        onSetHomeClick = {
+                            viewModel.resetHomeSetup()
+                            viewModel.openHomeSetup()
+                        },
+                        onMorningClick = viewModel::openMorning,
+                        onRoutineClick = viewModel::openRoutineEditor,
+                        onConfirmNextAlarm = if (UserAlarmRule.supported(ServerWarmup.serverVersion)) {
+                            { event -> viewModel.confirmAlarm(event.id, event.alarmAtMillis?.let { java.time.Instant.ofEpochMilli(it).toString() }) }
+                        } else null,
+                        confirmBusyId = confirmBusyId,
+                        onRetry = { viewModel.refresh() },
+                        modifier = Modifier.padding(innerPadding),
+                        // [시각 바꾸기] → 알람 시각 바꾸기 바텀시트(H2-3).
+                        onChangeAlarmTime = { viewModel.openAlarmTimeSheet(it.id) },
+                        onMissedTrackClick = viewModel::startMissedAlarmTracking,
+                        onMissedDismiss = viewModel::dismissMissedAlarm,
+                        onHelpClick = { viewModel.openHelp() },
+                        onSwitchRoute = { event ->
+                            event.fasterRoute?.let { viewModel.applyFasterRoute(event.id, it.routeKey, it.alarmAtMillis) }
+                        },
+                        trackingEventId = trackingEventId,
+                        trackingInTransit = trackingSnapshot?.let {
+                            it.eventId == trackingEventId && it.phase != com.swpp.wakeup.sensing.TripGeofence.Phase.BEFORE_DEPARTURE
+                        } == true,
+                        onRestartTracking = viewModel::restartOngoingTracking,
+                        onAnswerProposal = { event, accept ->
+                            event.proposal?.let { viewModel.answerProposal(event.id, it, accept) }
+                        },
+                        proposalBusyId = proposalBusyId,
+                    )
+                }
 
                 is AppRoute.AlarmDecision -> {
                     // 진행률은 계획(경로)과 추적 위치가 **둘 다** 있어야 낼 수

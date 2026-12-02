@@ -58,6 +58,13 @@ import kotlinx.coroutines.launch
  */
 class LoginActivity : ComponentActivity() {
 
+    override fun onResume() {
+        super.onResume()
+        // 앱 아이콘이 여는 첫 화면이다. 로그인이 끊겨도 기기에 걸린 알람은 울린다 — 울리는 중이면 알람 화면을 띄운다.
+        // (Partly AI-generated (Claude), 알파 테스트 12-01)
+        com.swpp.wakeup.alarm.AlarmRingSession.showScreenIfRinging(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 

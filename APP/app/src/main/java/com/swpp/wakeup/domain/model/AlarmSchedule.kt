@@ -70,6 +70,12 @@ data class AlarmSchedule(
     val proposalAnswerByMillis: Long? = null,
     /** 제안 이유 문장(서버 `reason_text`). 마감에 바꿨다고 알릴 때 쓴다 */
     val proposalReason: String? = null,
+    // Partly AI-generated (Claude)
+    /**
+     * 마지막 출발 시각(서버 `last_depart_at`). 이때까지 나가지 않았으면 지금 나가도 늦는다. 이 시각에 "지금 나가도
+     * 늦어요" 알람을 건다([com.swpp.wakeup.alarm.LateAlarmPlan]). 계산하지 못했거나 구버전 서버 · 예전 JSON 이면 null.
+     */
+    val lastDepartAtMillis: Long? = null,
 ) {
     // Partly AI-generated (Claude)
     /**

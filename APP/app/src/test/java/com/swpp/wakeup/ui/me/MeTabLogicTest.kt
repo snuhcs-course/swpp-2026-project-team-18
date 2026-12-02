@@ -85,6 +85,41 @@ class MeTabLogicTest {
         assertFalse(rows[0].on)
     }
 
+    // Partly AI-generated (Claude) — 알파 테스트 12-01 "잠금화면 권한이 꺼져있었는데 알람이 아예 안 울리더라"
+
+    @Test
+    fun `잠금 화면 알람이 꺼져도 알람은 울린다고 말한다`() {
+        val rows = MeTabLogic.permissionRows(
+            MeTabLogic.Permissions(notifications = true, fullScreen = false, preciseLocation = true),
+        )
+        val fullScreen = rows.single { it.kind == MeTabLogic.PermissionKind.FULL_SCREEN }
+
+        assertFalse(fullScreen.on)
+        assertEquals("꺼짐 · 알람은 울리지만 잠금 화면에 알람 화면이 뜨지 않아요", fullScreen.value)
+    }
+
+    @Test
+    fun `홈 안내는 알림이 먼저고 그다음 잠금 화면 알람이다`() {
+        assertEquals(MeTabLogic.PermissionKind.NOTIFICATIONS, MeTabLogic.homeBanner(notifications = false, fullScreen = false)?.kind)
+        assertEquals(MeTabLogic.PermissionKind.NOTIFICATIONS, MeTabLogic.homeBanner(notifications = false, fullScreen = true)?.kind)
+        assertEquals(null, MeTabLogic.homeBanner(notifications = true, fullScreen = true))
+
+        val fullScreen = MeTabLogic.homeBanner(notifications = true, fullScreen = false)!!
+        assertEquals(MeTabLogic.PermissionKind.FULL_SCREEN, fullScreen.kind)
+        assertEquals("잠금 화면에 알람이 뜨지 않아요", fullScreen.title)
+        assertEquals("켜기", fullScreen.action)
+        assertTrue("소리는 울린다고 말해야 한다", fullScreen.body.contains("알람 소리는 그대로 울려요"))
+    }
+
+    @Test
+    fun `첫 실행에 잠금 화면 알람은 알림이 켜져 있고 꺼져 있을 때 한 번만 묻는다`() {
+        assertTrue(MeTabLogic.shouldAskFullScreen(notifications = true, fullScreen = false, askedBefore = false))
+        assertFalse(MeTabLogic.shouldAskFullScreen(notifications = true, fullScreen = false, askedBefore = true))
+        assertFalse(MeTabLogic.shouldAskFullScreen(notifications = true, fullScreen = true, askedBefore = false))
+        assertFalse(MeTabLogic.shouldAskFullScreen(notifications = false, fullScreen = false, askedBefore = false))
+        assertTrue(MeTabLogic.FullScreenAsk.BODY.contains("알람 소리는 울리지만"))
+    }
+
     @Test
     fun `앱이 꺼져도 기록하려면 위치 항상 허용과 배터리 최적화 제외를 안내한다`() {
         val p = MeTabLogic.Permissions(
