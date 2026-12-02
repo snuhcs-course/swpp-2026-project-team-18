@@ -48,6 +48,18 @@ class FirstRunGuideStore(context: Context) {
         putBoolean(KEY_COACHMARK_DONE, true)
     }
 
+    // Partly AI-generated (Claude)
+    /**
+     * 첫 실행 권한 단계에서 잠금 화면 알람(전체 화면 알림)을 물어봤다. 기기 설정에서만 켤 수 있어 한 번 설명하고 끝낸다 —
+     * 그 뒤로는 홈 안내와 알림·권한 줄이 맡는다(알파 테스트 12-01).
+     */
+    fun fullScreenAsked(): Boolean {
+        if (prefs.discardIfForeign(appContext)) return false
+        return prefs.getBoolean(KEY_FULL_SCREEN_ASKED, false)
+    }
+
+    fun markFullScreenAsked(): Boolean = prefs.editOwned(appContext) { putBoolean(KEY_FULL_SCREEN_ASKED, true) }
+
     /** 소유자 표시까지 전부 지운다. **로그아웃·계정 전환에서 부른다.** */
     fun wipe() {
         prefs.edit { clear() }
@@ -55,6 +67,7 @@ class FirstRunGuideStore(context: Context) {
 
     private companion object {
         const val FILE = "jit_first_run_guide"
+        const val KEY_FULL_SCREEN_ASKED = "full_screen_asked"
         const val KEY_INTRO_SHOWN = "intro_shown"
         const val KEY_COACHMARK_PENDING = "coachmark_pending"
         const val KEY_COACHMARK_DONE = "coachmark_done"

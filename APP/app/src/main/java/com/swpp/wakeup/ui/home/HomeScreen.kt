@@ -62,6 +62,7 @@ import com.swpp.wakeup.ui.common.LineIcons
 import com.swpp.wakeup.ui.help.OnTimeProbabilitySheet
 import com.swpp.wakeup.ui.help.OnTimeSheetSpec
 import com.swpp.wakeup.ui.help.OnTimeSheetText
+import com.swpp.wakeup.ui.me.MeTabLogic
 import com.swpp.wakeup.ui.onboarding.CoachTarget
 import com.swpp.wakeup.ui.onboarding.coachmarkTarget
 import com.swpp.wakeup.ui.theme.JitColor
@@ -117,6 +118,9 @@ fun HomeScreen(
     proposalBusyId: Long? = null,
     notificationsEnabled: Boolean = true,
     onEnableNotifications: () -> Unit = {},
+    /** 잠금 화면 알람(Android 14 전체 화면 알림)을 쓸 수 있는가. 꺼져 있으면 홈 위에 [켜기] 안내를 띄운다 */
+    fullScreenAlarmAllowed: Boolean = true,
+    onEnableFullScreenAlarm: () -> Unit = {},
     onRoutineClick: (() -> Unit)? = null,
     onConfirmNextAlarm: ((UpcomingEvent) -> Unit)? = null,
     confirmBusyId: Long? = null,
@@ -162,12 +166,20 @@ fun HomeScreen(
                 HomeHeader(today = state.today, onHelpClick = onHelpClick)
             }
 
-            if (!notificationsEnabled) {
-                item(key = "notifications-disabled") {
-                    com.swpp.wakeup.ui.common.JitCard {
-                        Text("알림이 꺼져 있어요", color = JitColor.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("알람을 놓치지 않도록 알림을 켜 주세요", color = JitColor.TextSecondary, fontSize = 12.sp)
-                        com.swpp.wakeup.ui.common.JitSecondaryButton("알림 켜기", onEnableNotifications, Modifier.testTag("home_enable_notifications"))
+            // 알림이 꺼졌거나 잠금 화면 알람이 꺼졌으면 하나만 띄운다. 알림이 먼저다(MeTabLogic.homeBanner).
+            MeTabLogic.homeBanner(notificationsEnabled, fullScreenAlarmAllowed)?.let { banner ->
+                val notifications = banner.kind == MeTabLogic.PermissionKind.NOTIFICATIONS
+                item(key = if (notifications) "notifications-disabled" else "full-screen-disabled") {
+                    com.swpp.wakeup.ui.common.JitCard(
+                        modifier = Modifier.testTag(if (notifications) "home_notifications_banner" else "home_full_screen_banner"),
+                    ) {
+                        Text(banner.title, color = JitColor.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(banner.body, color = JitColor.TextSecondary, fontSize = 12.sp)
+                        com.swpp.wakeup.ui.common.JitSecondaryButton(
+                            banner.action,
+                            if (notifications) onEnableNotifications else onEnableFullScreenAlarm,
+                            Modifier.testTag(if (notifications) "home_enable_notifications" else "home_enable_full_screen"),
+                        )
                     }
                 }
             }

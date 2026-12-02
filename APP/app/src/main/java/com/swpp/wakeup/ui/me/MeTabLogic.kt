@@ -107,7 +107,8 @@ internal object MeTabLogic {
         PermissionRow(
             PermissionKind.FULL_SCREEN,
             "잠금 화면 알람",
-            if (p.fullScreen) "켜짐 · 잠금 화면에서도 알람 화면이 떠요" else "꺼짐 · 알람이 알림으로만 와요",
+            // 꺼져 있어도 알람 소리는 울린다(알람 서비스, 알파 테스트 12-01). 그 사실을 함께 말해야 사용자가 겁먹지 않는다.
+            if (p.fullScreen) "켜짐 · 잠금 화면에서도 알람 화면이 떠요" else "꺼짐 · 알람은 울리지만 잠금 화면에 알람 화면이 뜨지 않아요",
             p.fullScreen,
         ),
         PermissionRow(
@@ -143,6 +144,45 @@ internal object MeTabLogic {
             p.batteryUnrestricted,
         ),
     )
+
+    // Partly AI-generated (Claude) — 알파 테스트 12-01 "잠금화면 권한이 꺼져있었는데 알람이 아예 안 울리더라"
+
+    /** 홈 맨 위 안내 카드 하나. 알림이 꺼진 것을 먼저 말한다 — 알림이 꺼져 있으면 잠금 화면 알람도 뜰 수 없다 */
+    data class HomeBanner(val kind: PermissionKind, val title: String, val body: String, val action: String)
+
+    /** 홈에 띄울 권한 안내. 둘 다 켜져 있으면 null */
+    fun homeBanner(notifications: Boolean, fullScreen: Boolean): HomeBanner? = when {
+        !notifications -> HomeBanner(
+            PermissionKind.NOTIFICATIONS,
+            title = "알림이 꺼져 있어요",
+            body = "알람을 놓치지 않도록 알림을 켜 주세요",
+            action = "알림 켜기",
+        )
+        !fullScreen -> HomeBanner(
+            PermissionKind.FULL_SCREEN,
+            title = "잠금 화면에 알람이 뜨지 않아요",
+            body = "알람 소리는 그대로 울려요. 켜 두면 잠금을 풀지 않아도 알람 화면이 바로 떠요",
+            action = "켜기",
+        )
+        else -> null
+    }
+
+    /**
+     * 첫 실행 권한 단계에서 잠금 화면 알람을 물을까. 알림과 정밀 위치는 시스템 대화상자로 묻지만, 잠금 화면 알람
+     * (Android 14 전체 화면 알림)은 앱이 켤 수 없고 기기 설정에서만 켠다. 그래서 한 번만 설명하고 설정을 열어 준다.
+     * 알림이 꺼져 있으면 묻지 않는다 — 잠금 화면 알람은 알림을 타고 뜬다(홈 안내가 알림부터 말한다).
+     */
+    fun shouldAskFullScreen(notifications: Boolean, fullScreen: Boolean, askedBefore: Boolean): Boolean =
+        notifications && !fullScreen && !askedBefore
+
+    /** 첫 실행 권한 단계의 잠금 화면 알람 안내 */
+    object FullScreenAsk {
+        const val TITLE = "잠금 화면에도 알람 화면을 띄울까요?"
+        const val BODY = "이 권한은 기기 설정에서만 켤 수 있어요. 꺼져 있어도 알람 소리는 울리지만, 켜 두면 잠금을 풀지 않아도 " +
+            "알람 화면이 바로 떠요."
+        const val OPEN = "설정 열기"
+        const val LATER = "나중에"
+    }
 
     /**
      * 알림·권한 › "주간 리포트 알림" 줄 값. 켜 두었어도 알림 권한이 꺼져 있으면 오지 않으므로 주황으로 말한다.
