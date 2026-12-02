@@ -565,6 +565,12 @@ data class RouteCandidateDto(
      * (Partly AI-generated (Claude))
      */
     @SerializedName("member_keys") val memberKeys: List<String>? = null,
+    /**
+     * 대표 대중교통 7개 밖이거나 너무 느린 경로(서버 0.23.0, alpha-feedback-server.md §1). 대표 뒤에 따로 분 순으로
+     * 온다. 실시간 도착(`arrivals`)이 없고 비교 배지가 없을 수 있다. 구버전 서버는 주지 않아 null 이고 그때는 대표로 본다.
+     * (Partly AI-generated (Claude))
+     */
+    val extra: Boolean? = null,
 ) {
     val routePoints: List<List<Double>> get() = path.toLatLngPairs()
 }

@@ -2,13 +2,18 @@
 package com.swpp.wakeup.integration
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.swpp.wakeup.domain.model.RouteChoice
@@ -83,6 +88,45 @@ class RouteChoiceLayoutTest {
             compose.onNodeWithTag("route_${option.key}").performScrollTo().assertIsDisplayed()
         }
         save("route-choice-bottom")
+    }
+
+    // Partly AI-generated (Claude) — 알파 피드백 "대중교통 항목 최대한 많이", 서버 0.23.0 `extra`
+    @Composable
+    private fun WithExtras(selectedKey: String, onSelect: (String) -> Unit = {}) {
+        val extras = listOf(
+            transit(8, emptyList()).copy(key = "transit:extra8", extra = true),
+            transit(9, emptyList()).copy(key = "transit:extra9", extra = true),
+        )
+        JitTheme {
+            RouteChoiceScreen(
+                state = HomeViewModel.RouteState(
+                    loading = false,
+                    choice = RouteChoice("집", "서울대 302동", options + extras, selectedKey),
+                ),
+                onSelect = onSelect, onConfirm = {}, onRetry = {}, onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun `extra 카드는 더 보기 아래에 접혀 있다가 그 자리에서 펼친다`() {
+        compose.setContent { WithExtras(selectedKey = options.first().key) }
+
+        compose.onNodeWithTag("route_transit:extra8").assertDoesNotExist()
+        compose.onNodeWithTag("route_more").performScrollTo().assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp).assertTextContains("더 보기 (2개)")
+        compose.onNodeWithTag("route_more").performClick()
+        compose.onNodeWithTag("route_transit:extra9").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("route_more_note").assertIsDisplayed()
+        save("route-choice-extras")
+    }
+
+    @Test
+    fun `고른 카드가 extra 면 펼친 채로 열린다`() {
+        compose.setContent { WithExtras(selectedKey = "transit:extra9") }
+
+        compose.onNodeWithTag("route_transit:extra9").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("route_selected").assertIsDisplayed()
     }
 
     private fun save(name: String) {

@@ -90,6 +90,7 @@ import com.swpp.wakeup.domain.model.LiveRoute
 import com.swpp.wakeup.domain.model.RouteSegments
 import com.swpp.wakeup.domain.model.MorningSession
 import com.swpp.wakeup.domain.model.RoutineEditorState
+import com.swpp.wakeup.domain.model.RoutineWeekdays
 import com.swpp.wakeup.sensing.ArrivalRecords
 import com.swpp.wakeup.sensing.BlockObservationQueue
 import com.swpp.wakeup.sensing.ObservationUploadGate
@@ -2989,6 +2990,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun openRoutineEditor() {
         navigation.update { it.push(AppRoute.RoutineEditor) }
         _routine.value = RoutineEditorState(loading = true)
+        checkRoutineWeekdays()
         loadBlocks(eventId = null)
     }
 
@@ -3003,7 +3005,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             nav.copy(stack = base + AppRoute.RoutineEditor, forward = true)
         }
         _routine.value = RoutineEditorState(loading = true)
+        checkRoutineWeekdays()
         loadBlocks(eventId = null)
+    }
+
+    // Partly AI-generated (Claude)
+    /**
+     * 서버가 블록 요일을 받는지 정한다(0.23.0, [RoutineWeekdays.supported]). 0.22.0 서버는 모르는 `weekdays` 를 버리고 200 을
+     * 주므로, 확인하지 못하면 요일 칸을 그리지 않는다. 버전을 아직 모르면 `/api/health` 를 한 번 부른 뒤 다시 정한다.
+     */
+    private fun checkRoutineWeekdays() {
+        _routine.update { it.copy(weekdaysSupported = RoutineWeekdays.supported(ServerWarmup.serverVersion)) }
+        if (ServerWarmup.serverVersion != null) return
+        viewModelScope.launch {
+            ServerWarmup.ensureAwake()
+            _routine.update { it.copy(weekdaysSupported = RoutineWeekdays.supported(ServerWarmup.serverVersion)) }
+        }
     }
 
     /**
@@ -3185,6 +3202,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     dropCost = block.dropCost,
                     parallelizable = block.parallelizable,
                     includedByDefault = block.includedByDefault,
+                    weekdays = block.weekdays,
                 ),
             )
         }
@@ -3211,6 +3229,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun onDraftParallel(v: Boolean) = editDraft { it.copy(parallelizable = v) }
 
     fun onDraftIncluded(v: Boolean) = editDraft { it.copy(includedByDefault = v) }
+
+    /** 기본으로 넣는 요일(칩 · 매일/평일/주말). 저장할 때 다른 칸과 함께 보낸다. (Partly AI-generated (Claude)) */
+    fun onDraftWeekdays(days: Set<Int>) = editDraft { it.copy(weekdays = days) }
 
     /**
      * 블록을 저장한다.
