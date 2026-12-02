@@ -72,6 +72,33 @@ class AlarmRingTextTest {
     }
 
     @Test
+    fun `늦을 수 있는 기상 알람은 알림 맨 앞에 그 줄을 단다`() {
+        assertEquals(
+            "지금 나가도 늦을 수 있어요\n오전 9:00 자료구조 · 오전 8:50 도착 예정",
+            AlarmRingText.notificationBody(ring.copy(lateLine = true)),
+        )
+        assertEquals("오전 7:30 · 지금 일어날 시각", AlarmRingText.notificationTitle(ring.copy(lateLine = true), seoul))
+    }
+
+    @Test
+    fun `늦음 알람은 지금 나가도 늦어요와 일정의 시작 시각 · 제목이다`() {
+        val late = AlarmRing(
+            LateAlarmPlan.lateCopy(ring.schedule.copy(placeName = "302동"), at("08:40")),
+            late = true,
+        )
+
+        assertEquals("지금 나가도 늦어요", AlarmRingText.notificationTitle(late, seoul))
+        assertEquals("오전 9:00 자료구조 · 302동", AlarmRingText.notificationBody(late))
+        assertEquals("오전 8:40 · 마지막 출발 시각", AlarmRingText.lateCaption(late, seoul))
+    }
+
+    @Test
+    fun `알림 버튼은 기상 알람이 끄기 · 5분 뒤 다시, 늦음 알람이 출발할게요 · 끄기다`() {
+        assertEquals("끄기" to "5분 뒤 다시", AlarmRingText.notificationActions(ring))
+        assertEquals("출발할게요" to "끄기", AlarmRingText.notificationActions(ring.copy(late = true)))
+    }
+
+    @Test
     fun `미루기는 화면과 알림이 같은 분을 말한다`() {
         assertEquals("${AlarmAnswers.SNOOZE_MINUTES}분 뒤 다시", AlarmRingText.snooze)
         assertEquals("5분 뒤 다시", AlarmRingText.snooze)

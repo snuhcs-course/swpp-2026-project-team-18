@@ -36,7 +36,7 @@ data class AlarmLogBatchRequest(
 data class AlarmLogInput(
     /** 어느 일정의 알람인지 */
     val event: Long,
-    /** [KIND_SCHEDULED] · [KIND_FIRED] · [KIND_SNOOZED] · [KIND_DISMISSED] · [KIND_SILENCED] */
+    /** [KIND_SCHEDULED] · [KIND_FIRED] · [KIND_SNOOZED] · [KIND_DISMISSED] · [KIND_SILENCED] · [KIND_LATE_FIRED] */
     val kind: String,
     /** 일어난 시각(기기 시계). ISO 8601, 오프셋 포함 */
     @SerializedName("occurred_at") val occurredAt: String,
@@ -53,6 +53,13 @@ data class AlarmLogInput(
         const val KIND_SNOOZED = "snoozed"
         const val KIND_DISMISSED = "dismissed"
         const val KIND_SILENCED = "silenced"
+
+        /**
+         * "지금 나가도 늦어요" 알람이 울렸다(서버 0.23.0, alpha-feedback-server.md §2). `alarm_at` 은 마지막 출발 시각이다.
+         * 이 알람의 끄기 · 미루기는 올리지 않는다. `fired` · `dismissed` 로 올리면 서버가 일어난 시각으로 읽는다.
+         * (Partly AI-generated (Claude))
+         */
+        const val KIND_LATE_FIRED = "late_fired"
     }
 }
 

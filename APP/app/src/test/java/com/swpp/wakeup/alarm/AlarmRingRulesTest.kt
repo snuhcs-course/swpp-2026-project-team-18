@@ -133,6 +133,66 @@ class AlarmRingRulesTest {
         assertNull(AlarmRing.fromJson("""{"silenced":true}"""))
     }
 
+    // --- 늦음 알람 ---------------------------------------------------------------------
+
+    private fun lateOf(ring: AlarmRing, hhmm: String) =
+        AlarmRing(LateAlarmPlan.lateCopy(ring.schedule, at(hhmm)), late = true)
+
+    @Test
+    fun `늦음 알람은 같은 일정의 기상 알람과 다른 키다`() {
+        val late = lateOf(first, "07:00")
+
+        // 시각까지 같아도 기상 알람의 답 · 응답 없음과 섞이지 않는다
+        assertTrue(late.key != first.key)
+    }
+
+    @Test
+    fun `답을 못 받은 기상 알람이 있으면 늦음 알람은 따로 울리지 않고 그 알람에 줄을 달아 다시 울린다`() {
+        // Given 7:00 기상 알람이 5분 동안 답이 없어 소리만 멈췄다
+        val quiet = first.copy(silenced = true)
+
+        // When 같은 일정의 늦음 알람 시각이 된다
+        val outcome = AlarmRingRules.onIncoming(quiet, lateOf(first, "07:20"), setOf(first.key), rung, emptySet())
+
+        // Then 기상 알람 그대로(해제하면 추적 · 아침 기록), 늦을 수 있다는 줄을 달고 다시 울린다
+        assertEquals(AlarmRingRules.Outcome.Upgrade(first.copy(lateLine = true, silenced = false)), outcome)
+    }
+
+    @Test
+    fun `다른 일정의 늦음 알람은 울리는 알람을 넘겨받는다`() {
+        val late = lateOf(second, "07:20")
+
+        val outcome = AlarmRingRules.onIncoming(first, late, emptySet(), rung, emptySet())
+
+        assertEquals(AlarmRingRules.Outcome.Replace(late, unanswered = first), outcome)
+    }
+
+    @Test
+    fun `늦음 알람을 넘겨줄 때 올릴 응답 없음은 없다`() {
+        val late = lateOf(first, "07:20")
+
+        val outcome = AlarmRingRules.onIncoming(late, second, emptySet(), rung, emptySet()) as AlarmRingRules.Outcome.Replace
+
+        assertEquals(second, outcome.next)
+        assertNull(outcome.unanswered?.logKind(AlarmRing.Event.SILENCED))
+    }
+
+    @Test
+    fun `합쳐진 늦음 알람의 시작이 다시 닿아도 다시 합치지 않는다`() {
+        val late = lateOf(first, "07:20")
+
+        val outcome = AlarmRingRules.onIncoming(first.copy(lateLine = true), late, emptySet(), rung, setOf(late.key))
+
+        assertEquals(AlarmRingRules.Outcome.Ignore, outcome)
+    }
+
+    @Test
+    fun `화면은 늦음 알람을 스스로 다시 울리지 않는다`() {
+        val late = lateOf(first, "07:00")
+
+        assertFalse(AlarmRingRules.canRingFromScreen(late, setOf(late.key), emptySet(), at("07:01")))
+    }
+
     @Test
     fun `예전 사본에 블록 키가 없어도 빈 목록으로 읽는다`() {
         val raw = """{"schedule":{"eventId":1,"alarmAtMillis":1000,"startAtMillis":2000,"alarmLabel":"7:00",

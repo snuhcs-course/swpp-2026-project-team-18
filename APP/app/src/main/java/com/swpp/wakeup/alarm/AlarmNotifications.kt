@@ -318,10 +318,13 @@ object AlarmNotifications {
         val fullScreen = PendingIntent.getActivity(
             context,
             ring.eventId.toInt(),
-            AlarmActivity.intent(context, ring.eventId),
+            AlarmActivity.intent(context, ring.eventId, late = ring.late),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val body = AlarmRingText.notificationBody(ring)
+        // 기상 알람은 "끄기" · "5분 뒤 다시", 늦음 알람은 "출발할게요" · "끄기"(미루지 않는다)
+        val (primary, secondary) = AlarmRingText.notificationActions(ring)
+        val secondaryAction = if (ring.late) AlarmActionReceiver.ACTION_TURN_OFF else AlarmActionReceiver.ACTION_SNOOZE
 
         return NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification_alarm)
@@ -339,16 +342,8 @@ object AlarmNotifications {
             .setDeleteIntent(AlarmActionReceiver.pendingIntent(context, AlarmActionReceiver.ACTION_SWIPED, ring))
             // Android 12+ 는 포그라운드 서비스 알림을 최대 10초 늦게 보일 수 있다. 알람은 바로 보여야 한다.
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(
-                0,
-                AlarmRingText.NOTIFICATION_DISMISS,
-                AlarmActionReceiver.pendingIntent(context, AlarmActionReceiver.ACTION_DISMISS, ring),
-            )
-            .addAction(
-                0,
-                AlarmRingText.snooze,
-                AlarmActionReceiver.pendingIntent(context, AlarmActionReceiver.ACTION_SNOOZE, ring),
-            )
+            .addAction(0, primary, AlarmActionReceiver.pendingIntent(context, AlarmActionReceiver.ACTION_DISMISS, ring))
+            .addAction(0, secondary, AlarmActionReceiver.pendingIntent(context, secondaryAction, ring))
             .build()
     }
 

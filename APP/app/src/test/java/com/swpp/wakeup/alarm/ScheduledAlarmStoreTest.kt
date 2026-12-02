@@ -119,6 +119,44 @@ class ScheduledAlarmStoreTest {
         assertNull(prefs.getString("missed", null))
     }
 
+    // Partly AI-generated (Claude) — 늦음 알람("지금 나가도 늦어요") 사본
+
+    @Test
+    fun `늦음 알람은 기상 알람과 따로 둔다`() {
+        store.replaceAll(listOf(schedule(1, 1_000)))
+        store.replaceLate(listOf(schedule(1, 5_000), schedule(2, 3_000)))
+
+        assertEquals(listOf(1L), store.all().map { it.eventId })
+        assertEquals(listOf(2L, 1L), store.lateAll().map { it.eventId })
+        assertEquals(5_000L, store.findLate(1)?.alarmAtMillis)
+
+        store.removeLate(1)
+        assertEquals(listOf(2L), store.lateAll().map { it.eventId })
+        assertEquals(1, store.all().size)
+
+        store.replaceLate(emptyList())
+        assertNull(prefs.getString("late", null))
+    }
+
+    @Test
+    fun `늦음 알람을 끝낸 일정은 하루 동안 기억한다`() {
+        val day = MissedAlarms.HANDLED_TTL_MILLIS
+        store.settleLate(7, nowMillis = 1_000)
+        store.settleLate(8, nowMillis = 2_000)
+
+        assertEquals(setOf(7L, 8L), store.lateSettledIds(nowMillis = 2_000))
+        assertEquals(setOf(8L), store.lateSettledIds(nowMillis = 1_000 + day))
+        assertTrue(store.lateSettledIds(nowMillis = 2_000 + day).isEmpty())
+    }
+
+    @Test
+    fun `깨진 늦음 알람 사본은 버린다`() {
+        prefs.edit().putString("late", "[{]").apply()
+
+        assertTrue(store.lateAll().isEmpty())
+        assertNull(prefs.getString("late", null))
+    }
+
     @Test
     fun `다른 계정의 사본은 읽지 않고 비운다`() {
         prefs.edit().putString("email", "a@snu.ac.kr").apply()

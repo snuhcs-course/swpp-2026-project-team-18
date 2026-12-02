@@ -514,6 +514,8 @@ class TripTrackingService : Service() {
             movingSinceMillis = fix.atMillis
             // 집을 나섰다. 이 단계와 기준 시각은 프로세스가 죽어도 이어 가야 한다.
             persistProgress()
+            // 나섰으니 "지금 나가도 늦어요" 는 울릴 일이 없다. (Partly AI-generated (Claude))
+            com.swpp.wakeup.alarm.LateAlarms.settle(this, current.eventId)
         }
 
         // 판정 결과와 무관하게 **매 위치를** 화면에 내보낸다. 판정이 난 순간만

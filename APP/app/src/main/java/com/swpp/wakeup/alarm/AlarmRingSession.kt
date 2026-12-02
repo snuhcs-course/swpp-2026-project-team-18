@@ -78,6 +78,14 @@ object AlarmRingSession {
                 _current.value = outcome.next
                 ring(app)
             }
+            is AlarmRingRules.Outcome.Upgrade -> {
+                Log.i(TAG, "답을 못 받은 기상 알람에 늦음을 단다: ${outcome.next.key}")
+                // 늦음 알람은 이 울림에 합쳐졌다. 서비스 시작이 뒤늦게 같은 늦음 알람을 들고 와도 다시 합치지 않는다.
+                answeredKeys += incoming.key
+                trim(answeredKeys)
+                _current.value = outcome.next
+                ring(app)
+            }
         }
         return _current.value
     }

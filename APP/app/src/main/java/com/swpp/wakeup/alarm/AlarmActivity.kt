@@ -10,11 +10,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.swpp.wakeup.MainActivity
+import com.swpp.wakeup.data.local.OfflineCache
+import com.swpp.wakeup.data.local.TokenStore
+import com.swpp.wakeup.data.repository.EventRepository
 import com.swpp.wakeup.sensing.LocationPermissions
 import com.swpp.wakeup.sensing.TripTrackingService
 import com.swpp.wakeup.ui.theme.JitTheme
+import kotlinx.coroutines.launch
 
 /**
  * 알람이 울릴 때 뜨는 전체화면.
@@ -33,8 +40,14 @@ import com.swpp.wakeup.ui.theme.JitTheme
  *
  * 해제하면 [TripTrackingService] 가 시작된다. 아침이 시작되는 지점이 알람
  * 해제이고, 여기서부터 "언제 나갔는지" 를 볼 수 있다([AlarmAnswers]).
+ *
+ * 늦음 알람("지금 나가도 늦어요")은 "출발할게요" 와 "안 가요" 를 받는다. "안 가요" 는 서버에 저장해야 해서 그동안
+ * 소리만 멈추고, 저장하지 못하면 그 이유와 [끄기] 를 보인다.
  */
 class AlarmActivity : ComponentActivity() {
+
+    /** 늦음 알람의 "안 가요" 저장 상태 */
+    private var skip by mutableStateOf(LateSkipState())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +78,9 @@ class AlarmActivity : ComponentActivity() {
                         canTrack = showing.schedule.canTrack && LocationPermissions.granted(this),
                         onDismiss = { dismiss(showing) },
                         onSnooze = { snooze(showing) },
+                        skip = skip,
+                        onSkip = { skip(showing) },
+                        onTurnOff = { turnOff(showing) },
                     )
                 }
             }
@@ -74,13 +90,15 @@ class AlarmActivity : ComponentActivity() {
     // Partly AI-generated (Claude)
     /**
      * 수신기가 서비스를 띄우지 못했고 그 프로세스도 사라진 기기에서, 소리 있는 알림을 눌러 이 화면을 열었다. 수신기가
-     * 실제로 울렸고 아직 답하지 않은 알람이면 여기서 다시 울린다([AlarmRingRules.canRingFromScreen]). 화면이 앞에 있으므로
-     * 서비스 시작이 허용된다.
+     * 실제로 울렸고 아직 답하지 않은 기상 알람이면 여기서 다시 울린다([AlarmRingRules.canRingFromScreen]). 화면이 앞에
+     * 있으므로 서비스 시작이 허용된다. 늦음 알람은 다시 울리지 않는다(일정마다 한 번).
      */
     private fun ringFromScreen(): Boolean {
+        if (intent.getBooleanExtra(EXTRA_LATE, false)) return false
         val store = ScheduledAlarmStore(this)
         val schedule = store.find(intent.getLongExtra(EXTRA_EVENT_ID, -1L)) ?: return false
-        val ring = AlarmRing(schedule)
+        val settled = runCatching { schedule.eventId in store.lateSettledIds() }.getOrDefault(false)
+        val ring = AlarmRing(schedule, lateLine = LateAlarmPlan.wakeCarriesLateLine(schedule, settled))
         val answered = if (AlarmRingSession.answered(ring.key)) setOf(ring.key) else emptySet()
         if (!AlarmRingRules.canRingFromScreen(ring, store.handledKeys(), answered, System.currentTimeMillis())) return false
         AlarmRingSession.begin(this, ring) ?: return false
@@ -94,6 +112,7 @@ class AlarmActivity : ComponentActivity() {
         // singleInstance 라서 두 번째 발화 · 알림 누름이 같은 인스턴스로 들어온다. 무엇을 그릴지는 세션이 정한다
         // ([AlarmRingSession.begin] → [AlarmHandover]). 여기서는 소리를 켜지 않는다.
         setIntent(intent)
+        skip = LateSkipState()
     }
 
     private fun dismiss(ring: AlarmRing) {
@@ -111,14 +130,50 @@ class AlarmActivity : ComponentActivity() {
         finish()
     }
 
+    private fun turnOff(ring: AlarmRing) {
+        AlarmAnswers.turnOff(this, ring)
+        finish()
+    }
+
+    // Partly AI-generated (Claude)
+    /** 늦음 알람의 "안 가요". 홈의 "안 가요" 와 같은 요청이다(skip-event-api.md §6). 저장하는 동안 소리만 멈춘다 */
+    private fun skip(ring: AlarmRing) {
+        if (skip.busy) return
+        AlarmRingSession.quiet(this, ring)
+        skip = LateSkipState(busy = true)
+        val app = applicationContext
+        lifecycleScope.launch {
+            val repository = EventRepository(cache = OfflineCache(app, TokenStore(app).email))
+            when (val saved = repository.setSkipped(ring.eventId, true)) {
+                is EventRepository.Result.Success -> {
+                    AlarmAnswers.skipped(app, ring)
+                    finish()
+                }
+                is EventRepository.Result.Failure -> {
+                    Log.w(TAG, "안 감 표시 실패: ${saved.message}")
+                    skip = LateSkipState(error = "안 가요로 표시하지 못했어요. ${saved.message}")
+                }
+            }
+        }
+    }
+
     companion object {
         const val EXTRA_EVENT_ID = "event_id"
 
+        /** 늦음 알람 화면인가. 화면이 스스로 다시 울릴지 정할 때 본다 */
+        private const val EXTRA_LATE = "late"
+
         private const val TAG = "AlarmActivity"
 
-        fun intent(context: Context, eventId: Long): Intent =
+        fun intent(context: Context, eventId: Long, late: Boolean = false): Intent =
             Intent(context, AlarmActivity::class.java)
                 .putExtra(EXTRA_EVENT_ID, eventId)
+                .putExtra(EXTRA_LATE, late)
                 .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
     }
 }
+
+/**
+ * 늦음 알람의 "안 가요" 저장 상태. 저장 중이면 버튼을 막고, 실패하면 [error] 와 [끄기] 를 보인다.
+ */
+internal data class LateSkipState(val busy: Boolean = false, val error: String? = null)

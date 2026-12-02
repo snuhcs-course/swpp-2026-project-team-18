@@ -36,6 +36,11 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
+        if (intent.getBooleanExtra(EXTRA_LATE, false)) {
+            fireLate(context, eventId)
+            return
+        }
+
         val store = ScheduledAlarmStore(context)
         val schedule = store.find(eventId)
         if (schedule == null) {
@@ -52,12 +57,47 @@ class AlarmReceiver : BroadcastReceiver() {
         runCatching { store.markHandled(schedule) }
             .onFailure { Log.w(TAG, "울림 표시 실패", it) }
 
-        val ring = AlarmRing(schedule)
+        // Partly AI-generated (Claude) — 마지막 출발 시각이 이 울림과 같은 분이거나 앞이면 늦음 알람을 따로 걸지 않았다.
+        // 이 알람이 "지금 나가도 늦을 수 있어요" 를 단다([LateAlarmPlan] 규칙 4).
+        val settled = runCatching { eventId in store.lateSettledIds() }.getOrDefault(false)
+        val ring = AlarmRing(schedule, lateLine = LateAlarmPlan.wakeCarriesLateLine(schedule, settled))
 
         // Partly AI-generated (Claude) — 울린 시각을 남긴다(db-schema.md A3). 디스크에 적고
         // 업로드는 워커가 한다. 실패해도 알람은 그대로 뜬다(`record` 가 삼킨다).
         ring.logKind(AlarmRing.Event.FIRED)?.let { AlarmLogQueue(context).record(it, schedule) }
 
+        ringNow(context, ring)
+    }
+
+    // Partly AI-generated (Claude)
+    /**
+     * "지금 나가도 늦어요" 알람(마지막 출발 시각). 그 일정에 출발 · 도착이 아직 없을 때만 울린다. 울리든 말든 이 일정의
+     * 늦음 알람은 여기서 끝이다(일정마다 한 번) — 동기화가 마지막 출발 시각을 뒤로 옮겨 와도 다시 걸지 않는다.
+     * "안 감" 이면 이미 풀려 여기에 오지 않는다.
+     */
+    private fun fireLate(context: Context, eventId: Long) {
+        val store = ScheduledAlarmStore(context)
+        val schedule = store.findLate(eventId) ?: run {
+            Log.w(TAG, "일정 $eventId 의 늦음 알람 사본이 없다. 무시한다")
+            return
+        }
+        val settled = runCatching { eventId in store.lateSettledIds() }.getOrDefault(false)
+        val departed = LateAlarms.departed(context, eventId)
+        val arrived = LateAlarms.arrived(context, eventId)
+        runCatching {
+            store.removeLate(eventId)
+            store.settleLate(eventId)
+        }.onFailure { Log.w(TAG, "늦음 알람 정리 실패", it) }
+
+        if (!LateAlarmPlan.shouldRing(settled = settled, departed = departed, arrived = arrived)) {
+            Log.i(TAG, "늦음 알람을 울리지 않는다: 일정 $eventId (끝남 $settled, 출발 $departed, 도착 $arrived)")
+            return
+        }
+
+        Log.i(TAG, "늦음 알람 발화: 일정 $eventId ${schedule.alarmLabel}")
+        val ring = AlarmRing(schedule, late = true)
+        // `late_fired` 만 올린다. `alarm_at` 은 마지막 출발 시각이다(사본의 울릴 시각).
+        ring.logKind(AlarmRing.Event.FIRED)?.let { AlarmLogQueue(context).record(it, schedule) }
         ringNow(context, ring)
     }
 
@@ -96,7 +136,7 @@ class AlarmReceiver : BroadcastReceiver() {
         // 직접 시작. 막히면 서비스 알림의 전체 화면 인텐트가 띄우고, 그것도 막히면 알림 버튼으로 답한다.
         runCatching {
             context.startActivity(
-                AlarmActivity.intent(context, ring.eventId)
+                AlarmActivity.intent(context, ring.eventId, late = ring.late)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }.onFailure { Log.w(TAG, "액티비티 직접 시작 실패(알림 경로로 뜬다)", it) }
@@ -105,6 +145,9 @@ class AlarmReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_FIRE = "com.swpp.wakeup.action.ALARM_FIRE"
         const val EXTRA_EVENT_ID = "event_id"
+
+        /** true 면 "지금 나가도 늦어요" 알람이다([LateAlarmPlan]) */
+        const val EXTRA_LATE = "late"
         private const val TAG = "AlarmReceiver"
     }
 }

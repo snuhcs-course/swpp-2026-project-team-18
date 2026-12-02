@@ -30,6 +30,7 @@ class AlarmActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_DISMISS -> AlarmAnswers.dismiss(context, ring)
             ACTION_SNOOZE -> AlarmAnswers.snooze(context, ring)
+            ACTION_TURN_OFF -> AlarmAnswers.turnOff(context, ring)
             ACTION_SWIPED -> repost(context, ring)
             else -> Log.w(TAG, "모르는 동작: ${intent.action}")
         }
@@ -63,11 +64,15 @@ class AlarmActionReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE = "com.swpp.wakeup.action.ALARM_SNOOZE"
         const val ACTION_SWIPED = "com.swpp.wakeup.action.ALARM_SWIPED"
 
+        /** 늦음 알람의 "끄기". 아무것도 올리지 않는다 */
+        const val ACTION_TURN_OFF = "com.swpp.wakeup.action.ALARM_TURN_OFF"
+
         /** 동작마다 다른 요청 코드. 같은 동작은 새 알람이 덮어쓴다(알림은 한 번에 하나) */
         private val REQUEST_CODES = mapOf(
             ACTION_DISMISS to 3_101,
             ACTION_SNOOZE to 3_102,
             ACTION_SWIPED to 3_103,
+            ACTION_TURN_OFF to 3_104,
         )
 
         fun pendingIntent(context: Context, action: String, ring: AlarmRing): PendingIntent =
