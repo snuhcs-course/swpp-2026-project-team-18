@@ -1778,6 +1778,9 @@ internal fun EventDto.toSchedule(zone: ZoneId, profile: ProfileDto): AlarmSchedu
             ?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
             ?.toInstant()?.toEpochMilli(),
         startAtMillis = start.toInstant().toEpochMilli(),
+        lastDepartAtMillis = plan.lastDepartAt
+            ?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
+            ?.toInstant()?.toEpochMilli(),
         alarmLabel = alarmLocal.format(ALARM_FORMAT),
         meridiem = if (alarmLocal.hour < 12) "AM" else "PM",
         eventLine = "${com.swpp.wakeup.domain.model.ClockText.label(startLocal)} $title",
