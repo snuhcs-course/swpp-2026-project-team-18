@@ -826,10 +826,14 @@ class EventRepository(
     /**
      * 직접 정한 알람 시각 저장(BE-H3b). [alarmAt] 은 오프셋이 붙은 시각([com.swpp.wakeup.domain.model.UserAlarmRule.wire]).
      * 400(지난 시각 · 시작 5분 전 이후 · 24시간 이전)은 서버 문구를 그대로 돌려준다.
+     *
+     * 반복 회차에 [scope] 가 [EventScope.FOLLOWING] 이면 이후 회차도 같은 간격(시작 몇 분 전)으로 맞춘다(서버 0.23.0,
+     * alpha-feedback-server.md §3). 409 `alarm_unavailable`(이 회차를 계산하지 못함) · 400 `scope`(다른 수정과 겹침) ·
+     * 400 `alarm_at`(그사이 일정 시각이 바뀜)은 [Result.Failure.errorCode] · [Result.Failure.fields] 로 돌려준다.
      */
-    suspend fun setUserAlarm(eventId: Long, alarmAt: String): Result<AlarmPlanView> = guard {
-        val response = api.setAlarmTime(eventId, AlarmTimeRequest(alarmAt))
-        val dto = unwrap(response) ?: return@guard Result.Failure(errorMessage(response))
+    suspend fun setUserAlarm(eventId: Long, alarmAt: String, scope: EventScope? = null): Result<AlarmPlanView> = guard {
+        val response = api.setAlarmTime(eventId, AlarmTimeRequest(alarmAt, RecurrenceScope.alarmWire(scope)))
+        val dto = unwrap(response) ?: return@guard failureFrom(response.code(), response.errorBody()?.string())
         cache?.saveEvent(dto)
         dto.toPlanView(ZoneId.systemDefault())?.let { Result.Success(it) }
             ?: Result.Failure("시각은 저장했지만 알람 계획을 읽을 수 없어요.")
@@ -861,18 +865,27 @@ class EventRepository(
             ?: Result.Failure("답했지만 알람 계획을 읽을 수 없어요.")
     }
 
-    /** 추천 시각으로 되돌리기(BE-H3b) */
-    suspend fun clearUserAlarm(eventId: Long): Result<AlarmPlanView> = guard {
-        val response = api.clearAlarmTime(eventId)
-        val dto = unwrap(response) ?: return@guard Result.Failure(errorMessage(response))
+    /** 추천 시각으로 되돌리기(BE-H3b). [scope] 가 [EventScope.FOLLOWING] 이면 이후 회차도 되돌린다(서버 0.23.0) */
+    suspend fun clearUserAlarm(eventId: Long, scope: EventScope? = null): Result<AlarmPlanView> = guard {
+        val response = api.clearAlarmTime(eventId, RecurrenceScope.alarmWire(scope))
+        val dto = unwrap(response) ?: return@guard failureFrom(response.code(), response.errorBody()?.string())
         cache?.saveEvent(dto)
         dto.toPlanView(ZoneId.systemDefault())?.let { Result.Success(it) }
             ?: Result.Failure("되돌렸지만 알람 계획을 읽을 수 없어요.")
     }
 
-    suspend fun saveRiskOption(eventId: Long, tau: Double): Result<AlarmPlanView> = guard {
-        val response = api.update(eventId, EventUpdateRequest(tauOverride = tau))
-        val dto = unwrap(response) ?: return@guard Result.Failure(errorMessage(response))
+    /**
+     * 빠르게 고르기 칸(τ)을 저장한다(`PATCH tau_override`). 반복 회차에 [scope] 가 [EventScope.FOLLOWING] 이면 일정 수정과
+     * 같은 `scope: following` 을 실어 이후 회차에도 같은 칸을 쓴다(iter4 A2). 그 밖에는 지금 본문 그대로다.
+     */
+    suspend fun saveRiskOption(eventId: Long, tau: Double, scope: EventScope? = null): Result<AlarmPlanView> = guard {
+        val response = if (scope == EventScope.FOLLOWING) {
+            val patch = com.google.gson.JsonObject().apply { addProperty("tau_override", tau) }
+            api.patch(eventId, RecurrenceScope.withScope(patch, scope).toString().toRequestBody(JSON_MEDIA))
+        } else {
+            api.update(eventId, EventUpdateRequest(tauOverride = tau))
+        }
+        val dto = unwrap(response) ?: return@guard failureFrom(response.code(), response.errorBody()?.string())
         cache?.saveEvent(dto)
         dto.toPlanView(ZoneId.systemDefault())?.let { Result.Success(it) }
             ?: Result.Failure("선택은 저장했지만 알람을 계산하지 못했어요.")

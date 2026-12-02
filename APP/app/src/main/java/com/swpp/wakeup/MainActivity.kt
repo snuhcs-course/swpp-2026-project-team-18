@@ -560,12 +560,17 @@ private fun MainHost(
             },
             options = alarmTimeSheet.options,
             selectionKey = sheetEventId,
-            onConfirm = { viewModel.saveAlarmTimeOption(sheetEventId, it) },
+            onConfirm = { key, scope -> viewModel.saveAlarmTimeOption(sheetEventId, key, scope) },
             // 직접 정한 시각(BE-H3b). 서버 버전은 홈을 받을 때 이미 확인했다(ServerWarmup).
             customSupported = UserAlarmRule.supported(ServerWarmup.serverVersion),
-            onConfirmCustom = { viewModel.saveAlarmTimeCustom(sheetEventId, it) },
+            onConfirmCustom = { minutes, scope -> viewModel.saveAlarmTimeCustom(sheetEventId, minutes, scope) },
             userAlarm = sheetPlan?.userAlarm == true,
-            onRevert = { viewModel.revertAlarmTime(sheetEventId) },
+            onRevert = { scope -> viewModel.revertAlarmTime(sheetEventId, scope) },
+            // 반복 회차면 "이 일정만 / 이후 일정 모두" 를 묻는다(알파 피드백 12-01). 서버가 0.23.0 미만이면 묻지 않는다.
+            scopeChoices = RecurrenceScope.alarmChoices(
+                recurring = sheetPlan?.recurring == true,
+                supported = RecurrenceScope.alarmSupported(ServerWarmup.serverVersion),
+            ),
             onDismiss = viewModel::dismissAlarmTimeSheet,
             // 서버가 정한 추천 칸(BE-H3e). 없으면 "추천" 을 붙이지 않는다
             recommendedKey = alarmTimeSheet.options?.recommendedKey,
@@ -1086,6 +1091,12 @@ private fun MainHost(
                         serverSupportsConfirm = UserAlarmRule.supported(ServerWarmup.serverVersion),
                         confirmBusy = confirmBusyId == route.eventId,
                         onRevertAlarm = { viewModel.revertAlarmFromPlan(route.eventId) },
+                        // 반복 회차의 되돌리기도 범위를 묻는다(알파 피드백 12-01, 서버 0.23.0 부터)
+                        alarmScopes = RecurrenceScope.alarmChoices(
+                            recurring = plan?.recurring == true,
+                            supported = RecurrenceScope.alarmSupported(ServerWarmup.serverVersion),
+                        ),
+                        onRevertAlarmScoped = { viewModel.revertAlarmFromPlan(route.eventId, it) },
                         onConfirmAlarm = {
                             viewModel.confirmAlarm(route.eventId, plan?.alarmAtMillis?.let { java.time.Instant.ofEpochMilli(it).toString() })
                         },

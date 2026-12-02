@@ -2,6 +2,7 @@ package com.swpp.wakeup.ui.alarm
 
 import com.swpp.wakeup.data.repository.AlarmDecisionRepository
 import com.swpp.wakeup.data.repository.EventRepository.Result
+import com.swpp.wakeup.data.repository.EventScope
 import com.swpp.wakeup.domain.model.*
 import com.swpp.wakeup.ui.home.HomeViewModel
 import kotlinx.coroutines.CompletableDeferred
@@ -38,6 +39,8 @@ class AlarmDecisionViewModelTest {
         val choices = mutableListOf<Pair<Long, Double>>()
         val customs = mutableListOf<Pair<Long, String>>()
         val reverts = mutableListOf<Long>()
+        /** 쓰기마다 받은 범위(choose · custom · revert 순서대로) */
+        val scopes = mutableListOf<EventScope?>()
         var planAnswer: suspend (Long) -> Result<AlarmPlanView> = { Result.Success(this@AlarmDecisionViewModelTest.plan(it)) }
         var optionAnswer: suspend (Long) -> Result<RiskOptionsView> = { Result.Success(this@AlarmDecisionViewModelTest.options) }
         var saveAnswer: suspend (Long) -> Result<AlarmPlanView> = { Result.Success(this@AlarmDecisionViewModelTest.plan(it)) }
@@ -49,16 +52,19 @@ class AlarmDecisionViewModelTest {
             optionCalls += eventId
             return optionAnswer(eventId)
         }
-        override suspend fun choose(eventId: Long, tau: Double): Result<AlarmPlanView> {
+        override suspend fun choose(eventId: Long, tau: Double, scope: EventScope?): Result<AlarmPlanView> {
             choices += eventId to tau
+            scopes += scope
             return saveAnswer(eventId)
         }
-        override suspend fun custom(eventId: Long, alarmAt: String): Result<AlarmPlanView> {
+        override suspend fun custom(eventId: Long, alarmAt: String, scope: EventScope?): Result<AlarmPlanView> {
             customs += eventId to alarmAt
+            scopes += scope
             return saveAnswer(eventId)
         }
-        override suspend fun revert(eventId: Long): Result<AlarmPlanView> {
+        override suspend fun revert(eventId: Long, scope: EventScope?): Result<AlarmPlanView> {
             reverts += eventId
+            scopes += scope
             return saveAnswer(eventId)
         }
     }
@@ -632,5 +638,140 @@ class AlarmDecisionViewModelTest {
         vm.custom(1, 8 * 60)
         vm.revert(1)
         assertTrue(repo.customs.isEmpty() && repo.reverts.isEmpty())
+    }
+
+    // --- 반복 일정의 알람 범위(알파 피드백 12-01, 서버 0.23.0) — Partly AI-generated (Claude) ---------------------
+
+    private fun recurringRepo() = Repository().apply {
+        planAnswer = { Result.Success(this@AlarmDecisionViewModelTest.plan(it).copy(recurring = true)) }
+    }
+
+    @Test fun `following scope reaches every write on a recurring occurrence of a 0_23 server`() = runTest {
+        version = "0.23.0"
+        val repo = recurringRepo()
+        val vm = vm(repo)
+        vm.open(1)
+        runCurrent()
+        vm.custom(1, 7 * 60 + 30, EventScope.FOLLOWING)
+        runCurrent()
+        assertEquals(listOf(1L to "2026-11-28T07:30:00+09:00"), repo.customs)
+        // 이후 회차는 같은 간격으로 맞춘다고 말하고, 이 회차 하나만 되돌리는 [되돌리기] 는 두지 않는다
+        assertEquals("오전 7:30 알람으로 바꿨어요. 이후 반복 일정도 시작 1시간 30분 전에 울려요", notices.last().first)
+        assertNull(notices.last().second)
+
+        vm.open(1)
+        runCurrent()
+        vm.choose(1, "safe", EventScope.FOLLOWING)
+        runCurrent()
+        assertTrue(notices.last().first.endsWith("이후 반복 일정도 같은 단계로 맞췄어요"))
+
+        vm.open(1)
+        runCurrent()
+        vm.revert(1, EventScope.FOLLOWING)
+        runCurrent()
+        assertEquals("이후 반복 일정까지 추천 시각으로 되돌렸어요", notices.last().first)
+        assertEquals(listOf(EventScope.FOLLOWING, EventScope.FOLLOWING, EventScope.FOLLOWING), repo.scopes)
+        assertEquals(3, saved.size) // 매번 목록 · 기기 알람을 다시 맞춘다(이후 회차의 새 시각)
+    }
+
+    @Test fun `this occurrence keeps the old request and its undo`() = runTest {
+        version = "0.23.0"
+        val repo = recurringRepo()
+        val vm = vm(repo)
+        vm.open(1)
+        runCurrent()
+        vm.custom(1, 7 * 60 + 30, EventScope.THIS)
+        runCurrent()
+        assertEquals(listOf<EventScope?>(EventScope.THIS), repo.scopes)
+        assertEquals("오전 7:30 알람으로 바꿨어요", notices.single().first)
+        assertEquals(HomeViewModel.AlarmUndo(1, plan(1).alarmAtMillis!!), notices.single().second)
+    }
+
+    @Test fun `following is never sent to an older server or a one-off event`() = runTest {
+        // 0.22.0 서버는 일정 수정 범위(0.21.0)는 받지만 알람 시각의 scope 는 버리고 200 을 준다
+        version = "0.22.0"
+        val repo = recurringRepo()
+        val vm = vm(repo)
+        vm.open(1)
+        runCurrent()
+        vm.custom(1, 7 * 60 + 30, EventScope.FOLLOWING)
+        vm.choose(1, "safe", EventScope.FOLLOWING)
+        vm.revert(1, EventScope.FOLLOWING)
+        runCurrent()
+        assertTrue(repo.scopes.isEmpty())
+        assertFalse(vm.state.value.saving)
+
+        version = "0.23.0"
+        val single = Repository() // recurring = false
+        val other = vm(single)
+        other.open(1)
+        runCurrent()
+        other.custom(1, 7 * 60 + 30, EventScope.FOLLOWING)
+        runCurrent()
+        assertTrue(single.scopes.isEmpty())
+    }
+
+    @Test fun `start moved while pinning following times keeps the reason and reads the event again`() = runTest {
+        version = "0.23.0"
+        val repo = recurringRepo().apply {
+            saveAnswer = {
+                Result.Failure(
+                    "일정 시각이 바뀌었어요. 알람 시각을 다시 골라 주세요.",
+                    fields = mapOf("alarm_at" to "일정 시각이 바뀌었어요. 알람 시각을 다시 골라 주세요."), status = 400,
+                )
+            }
+        }
+        val vm = vm(repo)
+        vm.open(1)
+        runCurrent()
+        vm.custom(1, 7 * 60 + 30, EventScope.FOLLOWING)
+        runCurrent()
+        assertEquals(listOf(1L, 1L), repo.planCalls) // 새 시작 시각을 다시 받는다
+        assertEquals(listOf(1L, 1L), repo.optionCalls)
+        assertEquals("일정 시각이 바뀌었어요. 알람 시각을 다시 골라 주세요.", vm.state.value.error)
+        assertTrue(vm.state.value.canWrite)
+        assertTrue(saved.isEmpty())
+        // [다시 시도] 는 문구를 지운다
+        vm.loadOptions(1)
+        runCurrent()
+        assertNull(vm.state.value.error)
+    }
+
+    @Test fun `alarm unavailable keeps the server message and refreshes the plan`() = runTest {
+        version = "0.23.0"
+        val repo = recurringRepo().apply {
+            saveAnswer = {
+                Result.Failure(
+                    "알람을 아직 계산하지 못했어요. 알람이 정해진 뒤에 다시 해 주세요.",
+                    status = 409, errorCode = "alarm_unavailable",
+                )
+            }
+        }
+        val vm = vm(repo)
+        vm.open(1)
+        runCurrent()
+        vm.revert(1, EventScope.FOLLOWING)
+        runCurrent()
+        assertEquals("알람을 아직 계산하지 못했어요. 알람이 정해진 뒤에 다시 해 주세요.", vm.state.value.error)
+        assertEquals(2, repo.planCalls.size)
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test fun `overlapping edit scope error is shown without another read`() = runTest {
+        version = "0.23.0"
+        val repo = recurringRepo().apply {
+            saveAnswer = {
+                Result.Failure("다른 수정과 겹쳤어요. 잠시 뒤 다시 시도해 주세요.",
+                    fields = mapOf("scope" to "다른 수정과 겹쳤어요. 잠시 뒤 다시 시도해 주세요."), status = 400)
+            }
+        }
+        val vm = vm(repo)
+        vm.open(1)
+        runCurrent()
+        vm.choose(1, "safe", EventScope.FOLLOWING)
+        runCurrent()
+        assertEquals("다른 수정과 겹쳤어요. 잠시 뒤 다시 시도해 주세요.", vm.state.value.error)
+        assertEquals(1, repo.planCalls.size)
+        assertTrue(vm.state.value.canWrite)
     }
 }

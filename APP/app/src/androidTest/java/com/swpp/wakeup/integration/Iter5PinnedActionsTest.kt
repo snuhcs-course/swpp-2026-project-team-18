@@ -12,10 +12,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -48,11 +52,16 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** P10/P12/P19/P21: primary actions and genuine server evidence survive long content. */
+/**
+ * P10/P12/P19/P21: primary actions and genuine server evidence survive long content.
+ * ④ 알람 상세에는 바닥에 붙은 버튼 줄이 없다(알파 피드백 12-01). 시각 바꾸기 · 확인은 알람 카드 안에, 일정 수정은
+ * 스크롤 끝의 타일 넷에 있다.
+ */
 class Iter5PinnedActionsTest {
     @get:Rule val compose = createComposeRule()
     private val now = System.currentTimeMillis()
@@ -174,7 +183,8 @@ class Iter5PinnedActionsTest {
         compose.onNodeWithTag("home_routine").assertIsEnabled()
     }
 
-    @Test fun alarmConfirmChangeAndEditArePinnedAndCallDistinctActions() {
+    // Partly AI-generated (Claude) — 알파 피드백 12-01 "아래 2개 버튼 빼고 일정 수정 포함 4개 버튼으로"
+    @Test fun alarmCardOwnsChangeAndConfirmAndTheFourTilesIncludeEdit() {
         val calls = mutableListOf<String>()
         val busy = mutableStateOf(false)
         val value = plan()
@@ -183,16 +193,34 @@ class Iter5PinnedActionsTest {
                 onChange = { calls += "change" }, onEdit = { calls += "edit" })
         } }
 
-        listOf("plan_confirm_alarm", "risk_entry", "event_edit").forEach {
-            assertPinned(it)
-            compose.onNodeWithTag(it).assertIsEnabled().performClick()
+        compose.onNodeWithTag("plan_actions").assertDoesNotExist()
+        listOf("plan_confirm_alarm", "risk_entry").forEach { tag ->
+            compose.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag("plan_alarm_card"))).assertExists()
+            compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            assertTouchHeight(tag)
+            compose.onNodeWithTag(tag).performClick()
         }
+
+        // 360dp · 글자 1.5배에서도 넷이 한 줄에 같은 폭 · 같은 높이로 들어가고 이름이 잘리지 않는다
+        val tiles = listOf("event_edit", "plan_blocks", "event_skip", "event_delete")
+        compose.onNodeWithTag("plan_tiles").performScrollTo().assertIsDisplayed()
+        val viewport = compose.onNodeWithTag("pinned_viewport").getUnclippedBoundsInRoot()
+        val bounds = tiles.map { compose.onNodeWithTag(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
+        bounds.forEach { tile ->
+            assertEquals(bounds[0].top.value, tile.top.value, .5f)
+            assertEquals(bounds[0].bottom.value, tile.bottom.value, .5f)
+            assertEquals((bounds[0].right - bounds[0].left).value, (tile.right - tile.left).value, .5f)
+            assertTrue("tiles keep a 48dp touch height", tile.bottom - tile.top >= 48.dp)
+            assertTrue("tiles stay inside the screen", tile.left >= viewport.left && tile.right <= viewport.right)
+        }
+        listOf("일정 수정", "준비 항목", "안 가요", "일정 삭제").forEach(::assertLabelFits)
+        compose.onNodeWithTag("event_edit").assertIsEnabled().performClick()
         assertEquals(listOf("confirm", "change", "edit"), calls)
-        compose.onNodeWithTag("event_delete").performScrollTo()
-        listOf("plan_confirm_alarm", "risk_entry", "event_edit").forEach(::assertPinned)
-        capture("alarm-fixed-actions")
+        capture("alarm-card-actions-and-tiles")
+
         compose.runOnIdle { busy.value = true }
-        compose.onNodeWithTag("event_edit").assertIsNotEnabled()
+        compose.onNodeWithTag("event_edit").assertIsNotEnabled().assertTextContains("불러오는 중…")
+        assertLabelFits("불러오는 중…")
     }
 
     @Test fun alarmConfirmationNeedsAComputedFutureEnabledUnconfirmedPlan() {
@@ -200,7 +228,7 @@ class Iter5PinnedActionsTest {
         val value = mutableStateOf<AlarmPlanView?>(original)
         val supported = mutableStateOf(true)
         compose.setContent { CompactViewport { Alarm(value.value, supported = supported.value) } }
-        assertPinned("plan_confirm_alarm")
+        compose.onNodeWithTag("plan_confirm_alarm").performScrollTo().assertIsDisplayed()
 
         listOf(
             original.copy(alarmConfirmed = null), original.copy(alarmConfirmed = true),
@@ -303,7 +331,8 @@ class Iter5PinnedActionsTest {
         compose.onNodeWithTag("trip_route").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("가는 길").assertExists()
         assertEquals(listOf(data.eventId), requests)
-        assertPinned("event_edit")
+        compose.onNodeWithTag("event_edit").performScrollTo().assertIsDisplayed()
+        assertTouchHeight("event_edit")
     }
 
     private fun assertPinned(tag: String) {
@@ -312,6 +341,32 @@ class Iter5PinnedActionsTest {
         val viewport = compose.onNodeWithTag("pinned_viewport").getUnclippedBoundsInRoot()
         assertTrue("$tag must be wholly inside the viewport", action.top >= viewport.top && action.bottom <= viewport.bottom)
         assertTrue("$tag must retain its touch height", (action.bottom - action.top) >= 48.dp)
+    }
+
+    private fun assertTouchHeight(tag: String) {
+        val bounds = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        assertTrue("$tag must retain its touch height", (bounds.bottom - bounds.top) >= 48.dp)
+    }
+
+    /**
+     * 글자가 잘리거나 말줄임 없이 두 줄 안에 들고, 12sp 보다 작지 않다. 가운데 정렬 글은 문단 폭이 글자 폭보다 넓어
+     * `hasVisualOverflow` 가 참으로 나올 수 있어서, 줄마다 실제 글자 폭과 말줄임을 본다.
+     */
+    private fun assertLabelFits(text: String) {
+        val node = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        assertTrue("$text wraps to at most two lines", layout.lineCount <= 2)
+        assertFalse("$text must not lose lines", layout.didOverflowHeight)
+        (0 until layout.lineCount).forEach { line ->
+            assertFalse("$text must not be ellipsized", layout.isLineEllipsized(line))
+            val width = layout.getLineRight(line) - layout.getLineLeft(line)
+            assertTrue("$text line $line must fit its width", width <= layout.size.width + 1f)
+        }
+        // 두 줄이면 띄어쓰기에서 접는다("일정 수 / 정" 이 아니라 "일정 / 수정")
+        if (layout.lineCount == 2) assertEquals("$text breaks between words", ' ', text[layout.getLineStart(1) - 1])
+        assertTrue("$text keeps 12sp or larger", layout.layoutInput.style.fontSize.value >= 12f)
     }
 
     private fun capture(name: String) {

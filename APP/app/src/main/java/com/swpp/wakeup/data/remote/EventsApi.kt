@@ -52,9 +52,12 @@ interface EventsApi {
     @POST("api/events/{id}/alarm/confirm")
     suspend fun confirmAlarm(@Path("id") id: Long, @Body body: AlarmConfirmRequest): Response<EventDto>
 
-    /** 추천 시각으로 되돌리기(BE-H3b). 직접 정한 시각이 없어도 200 */
+    /**
+     * 추천 시각으로 되돌리기(BE-H3b). 직접 정한 시각이 없어도 200. 반복 회차에 [scope] `following` 이면 이 회차와
+     * 이후 회차 모두를 되돌린다(서버 0.23.0, docs/iter5/alpha-feedback-server.md §3). null 이면 보내지 않는다(그 회차만)
+     */
     @DELETE("api/events/{id}/alarm/time")
-    suspend fun clearAlarmTime(@Path("id") id: Long): Response<EventDto>
+    suspend fun clearAlarmTime(@Path("id") id: Long, @Query("scope") scope: String? = null): Response<EventDto>
 
     // Partly AI-generated (Claude)
     /**
@@ -1186,8 +1189,14 @@ data class ProfileUpdateRequest(
 )
 
 // Partly AI-generated (Claude)
-/** `PUT /api/events/{id}/alarm/time` 본문. 시각에는 오프셋을 붙인다(`2026-11-17T08:10:00+09:00`) */
-data class AlarmTimeRequest(@SerializedName("alarm_at") val alarmAt: String)
+/**
+ * `PUT /api/events/{id}/alarm/time` 본문. 시각에는 오프셋을 붙인다(`2026-11-17T08:10:00+09:00`).
+ * [scope] 가 `following` 이면 이 회차와 이후 회차 모두(같은 간격, 서버 0.23.0). null 이면 보내지 않는다(그 회차만)
+ */
+data class AlarmTimeRequest(
+    @SerializedName("alarm_at") val alarmAt: String,
+    @SerializedName("scope") val scope: String? = null,
+)
 
 /** `POST …/alarm/confirm` 본문. 화면에 보인 울릴 시각. null 이면 지금 울릴 시각을 그대로 확인한다 */
 data class AlarmConfirmRequest(@SerializedName("alarm_at") val alarmAt: String?)

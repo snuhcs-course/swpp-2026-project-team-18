@@ -90,6 +90,7 @@ class AlarmDecisionScreenTest {
                     onChangeRisk = { calls += "risk" },
                     onEditBlocks = { calls += "blocks" },
                     onDelete = { calls += "delete" },
+                    onEdit = { calls += "edit" },
                     serverSupportsConfirm = supportsConfirm,
                     onConfirmAlarm = { calls += "confirm" },
                 )
@@ -135,11 +136,14 @@ class AlarmDecisionScreenTest {
         show(planFrom(eventJson(computedPlan)))
 
         compose.onNodeWithText("다시 계산").assertDoesNotExist()
+        // 시각 바꾸기는 큰 시각 옆 하나뿐이다. 바닥에 붙은 버튼 줄은 없다(알파 피드백 12-01)
+        compose.onNodeWithTag("plan_actions").assertDoesNotExist()
         compose.onNodeWithTag("risk_entry").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("event_edit").performScrollTo().performClick()
         compose.onNodeWithTag("plan_blocks").performScrollTo().performClick()
         compose.onNodeWithTag("event_delete").performScrollTo().performClick()
 
-        assertEquals(listOf("risk", "blocks", "delete"), calls)
+        assertEquals(listOf("risk", "edit", "blocks", "delete"), calls)
     }
 
     @Test
@@ -177,6 +181,8 @@ class AlarmDecisionScreenTest {
         ).assertExists()
         compose.onNodeWithText("다시 계산").assertDoesNotExist()
         compose.onNodeWithTag("risk_entry").assertDoesNotExist()
+        // 장소가 없는 일정은 고쳐야 계산된다. 일정 수정 타일은 계산 전에도 있다
+        compose.onNodeWithTag("event_edit").performScrollTo().assertIsDisplayed()
         
         compose.onNodeWithTag("event_delete").performScrollTo().performClick()
         assertEquals(listOf("delete"), calls)

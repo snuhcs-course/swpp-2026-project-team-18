@@ -103,4 +103,49 @@ class TimeWheelTest {
         // 끝이 있는 열(오전/오후)은 처음 자리 그대로
         assertEquals(firstRowFor(1, 2, loop = false), TimeWheelMath.nearestFirstRow(1, 2, 2, loop = false))
     }
+
+    // Partly AI-generated (Claude) — 알파 피드백 12-01: 시를 굴려 11 ↔ 12 를 지나면 오전/오후도 바뀐다
+    @Test
+    fun `시를 11에서 12로 내리면 오후로 12에서 11로 올리면 오전으로 바뀐다`() {
+        assertEquals(12, TimeWheelMath.rolledHour(11, rows = 1, shown = 12)) // 오전 11시 → 오후 12시
+        assertEquals(11, TimeWheelMath.rolledHour(12, rows = -1, shown = 11)) // 오후 12시 → 오전 11시
+        // 12 ↔ 1 은 같은 쪽 그대로다
+        assertEquals(13, TimeWheelMath.rolledHour(12, rows = 1, shown = 1)) // 오후 12시 → 오후 1시
+        assertEquals(12, TimeWheelMath.rolledHour(13, rows = -1, shown = 12)) // 오후 1시 → 오후 12시
+        assertEquals(1, TimeWheelMath.rolledHour(0, rows = 1, shown = 1)) // 오전 12시 → 오전 1시
+        // 그 밖의 칸은 오전/오후를 건드리지 않는다
+        assertEquals(10, TimeWheelMath.rolledHour(9, rows = 1, shown = 10))
+        assertEquals(20, TimeWheelMath.rolledHour(21, rows = -1, shown = 8))
+    }
+
+    @Test
+    fun `자정을 넘어도 오전 오후가 바뀐다`() {
+        assertEquals(0, TimeWheelMath.rolledHour(23, rows = 1, shown = 12)) // 오후 11시 → 오전 12시
+        assertEquals(23, TimeWheelMath.rolledHour(0, rows = -1, shown = 11)) // 오전 12시 → 오후 11시
+        for (h in 0..23) {
+            // 한 줄씩 내렸다 올리면 제자리다
+            val down = TimeWheelMath.rolledHour(h, rows = 1, shown = TimeWheelMath.hour12((h + 1) % 24))
+            assertEquals((h + 1) % 24, down)
+            assertEquals(h, TimeWheelMath.rolledHour(down, rows = -1, shown = TimeWheelMath.hour12(h)))
+        }
+    }
+
+    @Test
+    fun `여러 줄을 한 번에 굴려도 지난 경계만큼 바뀐다`() {
+        assertEquals(13, TimeWheelMath.rolledHour(10, rows = 3, shown = 1)) // 오전 10시 → 오후 1시
+        assertEquals(10, TimeWheelMath.rolledHour(14, rows = -4, shown = 10)) // 오후 2시 → 오전 10시
+        assertEquals(21, TimeWheelMath.rolledHour(9, rows = 12, shown = 9)) // 한 바퀴는 열두 시간
+        assertEquals(9, TimeWheelMath.rolledHour(9, rows = 24, shown = 9))
+        assertEquals(1, TimeWheelMath.rolledHour(23, rows = -22, shown = 1))
+    }
+
+    @Test
+    fun `셈이 가운데 값과 어긋나면 가운데 값의 가까운 쪽을 따른다`() {
+        // 10시에서 한 줄을 셌는데 가운데가 3이면 셈을 버리고 3 중 10시에 가까운 오후 3시로 본다
+        assertEquals(15, TimeWheelMath.rolledHour(9, rows = 1, shown = 3))
+        assertEquals(1, TimeWheelMath.rolledHour(23, rows = 0, shown = 1))
+        for (h in 0..23) for (rows in -13..13) for (shown in 1..12) {
+            assertEquals(shown, TimeWheelMath.hour12(TimeWheelMath.rolledHour(h, rows, shown)))
+        }
+    }
 }

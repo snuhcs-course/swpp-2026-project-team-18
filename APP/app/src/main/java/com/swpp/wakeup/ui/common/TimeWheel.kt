@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,8 +63,8 @@ import kotlinx.coroutines.launch
 /**
  * 시각 휠(iter4 H2-5, Figma `545:670` · 부품 `539:132`)의 계산. 화면과 떼어 JVM 테스트로 고정한다(`TimeWheelTest`).
  *
- * 시각은 0~23 시 그대로 주고받고, 휠 위에서만 오전/오후 · 1~12 시로 나눈다. 열끼리는 서로 넘기지 않는다 —
- * 분을 59 → 00 으로 굴려도 시는 그대로다(아이폰과 같다).
+ * 시각은 0~23 시 그대로 주고받고, 휠 위에서만 오전/오후 · 1~12 시로 나눈다. 분을 59 → 00 으로 굴려도 시는
+ * 그대로다(아이폰과 같다). 시 열은 한 줄이 한 시간이라 11 ↔ 12 를 지나면 오전/오후가 같이 바뀐다([rolledHour]).
  */
 internal object TimeWheelMath {
 
@@ -87,6 +88,28 @@ internal object TimeWheelMath {
 
     /** 오전 12시 → 0, 오후 12시 → 12, 오후 1시 → 13 */
     fun hour24(pm: Boolean, hour12: Int): Int = hour12 % 12 + if (pm) 12 else 0
+
+    // Partly AI-generated (Claude)
+    /**
+     * 시 열을 [rows] 줄 굴린 뒤의 0~23 시(알파 피드백 12-01: "오전 11시 → 오후 12시로 하나 내릴 때 자동 반영").
+     *
+     * 한 줄이 한 시간이다. 그래서 11 → 12 로 내리면 오전 11시 → 오후 12시, 12 → 11 로 올리면 오후 12시 → 오전 11시가
+     * 되고, 자정도 같다(오후 11시 → 오전 12시, 오전 12시 → 오후 11시). 12 → 1 은 그대로 같은 쪽이다.
+     * [shown] 은 굴린 뒤 가운데 줄의 1~12 시다. 셈이 그 값과 어긋나면(줄을 놓친 경우) [shown] 을 믿고 가까운 쪽의
+     * 오전/오후를 고른다.
+     */
+    fun rolledHour(hour24: Int, rows: Int, shown: Int): Int {
+        val moved = (hour24 + rows).mod(HOURS_PER_DAY)
+        if (hour12(moved) == shown) return moved
+        val am = hour24(pm = false, hour12 = shown)
+        val pm = hour24(pm = true, hour12 = shown)
+        return if (dayDistance(am, moved) <= dayDistance(pm, moved)) am else pm
+    }
+
+    /** 하루를 고리로 본 두 시 사이의 거리(0~12) */
+    private fun dayDistance(a: Int, b: Int): Int = abs(a - b).let { minOf(it, HOURS_PER_DAY - it) }
+
+    private const val HOURS_PER_DAY = 24
 
     /** 간격에 맞지 않는 분은 앞쪽 칸으로 내린다(7:43, 5분 간격 → 7:40). 알람을 늦추지 않는 쪽이다 */
     fun snapMinute(minute: Int, step: Int): Int {
@@ -137,6 +160,7 @@ private val COLUMN_WIDTH = 72.dp
 /**
  * 시각 휠: 오전/오후 · 시(1~12, 끝없이 돎) · 분([minuteStep] 간격, 끝없이 돎) 세 열. 가운데 띠에 걸린 값이 고른 값이다.
  * 열마다 따로 구르고 놓으면 가까운 줄에 붙는다. 흐린 위아래 줄을 누르면 그 값으로 굴러간다.
+ * 시 열이 11 ↔ 12 를 지나면 오전/오후 열도 그 값으로 굴러간다([TimeWheelMath.rolledHour]).
  *
  * @param onChange 가운데 값이 바뀔 때마다 (0~23 시, 분)
  */
@@ -152,6 +176,9 @@ internal fun JitTimeWheel(
     val pm = TimeWheelMath.isPm(hour24)
     val hour12 = TimeWheelMath.hour12(hour24)
     val minuteIndex = minutes.indexOf("%02d".format(TimeWheelMath.snapMinute(minute, minuteStep))).coerceAtLeast(0)
+    // 시 열이 이어 셀 시각. 빨리 굴려 다시 그리기 전에 다음 줄이 와도 앞서 알린 시각에서 센다.
+    val counted = remember { HourCount(hour24) }
+    SideEffect { counted.hour24 = hour24 }
 
     WheelBox(modifier) {
         WheelColumn(
@@ -169,6 +196,12 @@ internal fun JitTimeWheel(
             label = "시",
             tag = "wheel_hour",
             onSelect = { index -> onChange(TimeWheelMath.hour24(pm, index + 1), minute) },
+            // 11 ↔ 12 를 지나면 오전/오후 열도 같이 굴러간다(그 열은 바뀐 값을 따라간다).
+            onRoll = { index, rows ->
+                val next = TimeWheelMath.rolledHour(counted.hour24, rows, shown = index + 1)
+                counted.hour24 = next
+                onChange(next, minute)
+            },
         )
         Text(":", color = JitColor.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         WheelColumn(
@@ -181,6 +214,9 @@ internal fun JitTimeWheel(
         )
     }
 }
+
+/** 시 열이 마지막으로 알리거나 받은 0~23 시 */
+private class HourCount(var hour24: Int)
 
 /**
  * 휠 열들을 담는 틀: 높이 180(줄 다섯) · 가운데 띠(Figma `band`, 높이 40 · 둥근 12) · 열 사이 8.
@@ -234,6 +270,11 @@ internal fun WheelColumn(
     tag: String,
     onSelect: (Int) -> Unit,
     width: Dp = COLUMN_WIDTH,
+    /**
+     * 손으로 굴린 값을 줄 수와 함께 받는다(값 번호, 지난번 뒤로 굴린 줄 수 — 아래로 내리면 양수). 주면 [onSelect] 대신
+     * 부른다. 시 열이 11 ↔ 12 를 몇 번 지났는지 세는 데 쓴다
+     */
+    onRoll: ((value: Int, rows: Int) -> Unit)? = null,
 ) {
     val size = values.size
     val state = rememberLazyListState(
@@ -254,12 +295,23 @@ internal fun WheelColumn(
     // 효과는 한 번만 띄우므로 지금 값과 콜백은 최신 것을 읽는다 — 다른 열에서 바꾼 값을 되돌리지 않게.
     val latestSelected by rememberUpdatedState(selected)
     val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestOnRoll by rememberUpdatedState(onRoll)
     // 밖에서 값을 바꿔 굴리는 동안에는 지나가는 값을 알리지 않는다 — 알리면 그 값이 다시 들어와 굴림이 중간에 멈춘다.
     var programmatic by remember { mutableStateOf(false) }
     LaunchedEffect(state, size, loop) {
-        snapshotFlow { TimeWheelMath.centeredValue(centerRow, size, loop) }
+        // 줄 단위로 본다. 값만 보면 한 번에 한 바퀴(12줄)를 넘긴 것과 그대로인 것을 가를 수 없다.
+        var lastRow = centerRow
+        snapshotFlow { centerRow }
             .distinctUntilChanged()
-            .collect { if (!programmatic && it != latestSelected) latestOnSelect(it) }
+            .collect { row ->
+                val value = TimeWheelMath.centeredValue(row, size, loop)
+                val rows = row - lastRow
+                // 밖에서 굴린 줄도 센다. 그다음 손으로 굴린 줄 수가 그 자리에서 시작한다.
+                lastRow = row
+                if (programmatic || value == latestSelected) return@collect
+                val roll = latestOnRoll
+                if (roll != null) roll(value, rows) else latestOnSelect(value)
+            }
     }
     // 밖에서 [selected] 가 바뀌면(빠르게 고르기 칸 등) 그 값으로 부드럽게 굴린다. 사용자가 굴리는 중에는 건드리지 않는다.
     LaunchedEffect(selected, size, loop) {

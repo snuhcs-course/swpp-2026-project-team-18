@@ -72,4 +72,24 @@ class RecurrenceScopeUiTest {
         assertEquals("이 일정만 삭제", scopeLabel(EventScope.THIS, ScopeAction.DELETE))
         assertEquals("이후 일정 모두 삭제", scopeLabel(EventScope.FOLLOWING, ScopeAction.DELETE))
     }
+
+    // Partly AI-generated (Claude) — 반복 회차의 알람 시각(알파 피드백 12-01)
+    @Test
+    fun `알람 시각 범위 시트는 바꾸기와 되돌리기를 묻는다`() {
+        assertEquals("이 일정만 바꾸기", scopeLabel(EventScope.THIS, ScopeAction.ALARM))
+        assertEquals("이후 일정 모두 바꾸기", scopeLabel(EventScope.FOLLOWING, ScopeAction.ALARM))
+        assertEquals("이 일정만 되돌리기", scopeLabel(EventScope.THIS, ScopeAction.ALARM_REVERT))
+        assertEquals("이후 일정 모두 되돌리기", scopeLabel(EventScope.FOLLOWING, ScopeAction.ALARM_REVERT))
+        assertEquals("반복 일정의 알람을 바꿔요", scopeTitle(ScopeAction.ALARM))
+        assertEquals("반복 일정의 알람을 되돌려요", scopeTitle(ScopeAction.ALARM_REVERT))
+        // 일정 수정 · 삭제 시트의 제목과 안내는 그대로다
+        assertEquals("반복 일정을 수정해요", scopeTitle(ScopeAction.SAVE))
+        assertEquals("반복 일정을 삭제해요", scopeTitle(ScopeAction.DELETE))
+        assertEquals("요일을 바꾸면 이 일정부터 앞으로의 반복 일정에 적용돼요.", scopeNote(ScopeAction.SAVE, weekdaysChanged = true))
+        assertEquals("이 일정만 지울지, 이 일정부터 반복을 끝낼지 골라 주세요.", scopeNote(ScopeAction.DELETE))
+        ScopeAction.entries.forEach { action ->
+            // 화면 말에 내부 기호가 섞이지 않는다
+            assertFalse(scopeNote(action).contains("τ") || scopeTitle(action).contains("τ"))
+        }
+    }
 }

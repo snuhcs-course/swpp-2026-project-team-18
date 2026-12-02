@@ -41,10 +41,10 @@ class AlarmAfterStartSheetTest {
         JitTheme {
             AlarmTimeSheet(
                 subtitle = "수업 · 오전 9:00 시작", options = options,
-                onConfirm = { preset = it }, onDismiss = {},
+                onConfirm = { key, _ -> preset = key }, onDismiss = {},
                 recommendedKey = "normal", goalTau = .9,
                 initialMinutesOfDay = initial, startMinutesOfDay = 9 * 60, customSupported = true,
-                onConfirmCustom = { custom++ },
+                onConfirmCustom = { _, _ -> custom++ },
             )
         }
     }
