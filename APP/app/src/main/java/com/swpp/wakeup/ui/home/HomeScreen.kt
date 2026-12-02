@@ -473,21 +473,26 @@ private fun HomeHeader(today: LocalDate, onHelpClick: (() -> Unit)?) {
             fontWeight = FontWeight.Bold,
         )
         onHelpClick?.let { help ->
+            // 보이는 원은 36dp, 누르는 영역은 48dp(N31, 12-02 Figma 검토)
             Box(
                 modifier = Modifier
                     .testTag("open_help")
-                    .size(36.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(JitColor.Surface2)
                     .clickable(role = Role.Button, onClick = help),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = LineIcons.help,
-                    contentDescription = "도움말",
-                    tint = JitColor.TextPrimary,
-                    modifier = Modifier.size(20.dp),
-                )
+                Box(
+                    modifier = Modifier.size(36.dp).clip(CircleShape).background(JitColor.Surface2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = LineIcons.help,
+                        contentDescription = "도움말",
+                        tint = JitColor.TextPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
@@ -877,13 +882,19 @@ private fun NextAlarmCard(
 /** 카드의 [시각 바꾸기](보조 버튼, 연필). */
 @Composable
 private fun ChangeTimeButton(onClick: () -> Unit) {
-    Row(
+    // 보이는 알약은 36dp, 누르는 영역은 48dp(N31, 12-02 Figma 검토)
+    Box(
         modifier = Modifier
             .testTag("next_alarm_change_time")
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Row(
+        modifier = Modifier
             .height(36.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(JitColor.Surface2)
-            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -895,7 +906,7 @@ private fun ChangeTimeButton(onClick: () -> Unit) {
             modifier = Modifier.size(16.dp),
         )
         Text(text = "시각 바꾸기", color = JitColor.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-    }
+    } }
 }
 
 /** 분이 바뀔 때마다 새 값을 내는 지금 시각(epoch ms). "N시간 M분 뒤" 를 화면이 떠 있는 동안 맞춘다. */

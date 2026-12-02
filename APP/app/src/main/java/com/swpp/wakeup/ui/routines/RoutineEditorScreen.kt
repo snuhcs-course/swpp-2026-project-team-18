@@ -524,7 +524,7 @@ fun BlockDraftSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .border(1.dp, JitColor.Track, RoundedCornerShape(12.dp))
                     .clickable(enabled = !saving, role = Role.Button) { onDelete(id) }

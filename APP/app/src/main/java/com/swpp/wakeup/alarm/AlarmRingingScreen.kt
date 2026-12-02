@@ -152,6 +152,11 @@ private fun LateHeader(ring: AlarmRing) {
             fontSize = 44.sp,
             lineHeight = 52.sp,
             fontWeight = FontWeight.Bold,
+            // 360dp 에서 두 줄이 될 때 "지금 나가도 / 늦어요" 처럼 어절 사이에서 끊는다(12-02 Figma 검토)
+            style = androidx.compose.material3.LocalTextStyle.current.copy(
+                lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+                localeList = androidx.compose.ui.text.intl.LocaleList("ko-KR"),
+            ),
             modifier = Modifier.testTag("alarm_late_headline"),
         )
     }

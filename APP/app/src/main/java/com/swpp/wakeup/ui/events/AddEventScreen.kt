@@ -780,17 +780,21 @@ internal fun ScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            Text(
-                text = "‹",
-                color = JitColor.TextPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
+            // 누르는 영역 48dp, 화면 읽기 프로그램에는 "뒤로"(N31, 12-02 Figma 검토)
+            Box(
                 modifier = Modifier
+                    .size(48.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = enabled, onClick = onBack)
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-            )
-            Spacer(Modifier.width(4.dp))
+                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = "뒤로", onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "‹",
+                    color = JitColor.TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         } else {
             // 화살표 자리 대신 제목을 화면 여백에 맞춘다.
             Spacer(Modifier.width(4.dp))
