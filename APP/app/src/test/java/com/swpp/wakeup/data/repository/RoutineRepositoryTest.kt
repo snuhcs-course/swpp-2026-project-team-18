@@ -204,10 +204,74 @@ class RoutineRepositoryTest {
                 dropCost = "large",
                 parallelizable = true,
                 includedByDefault = false,
+                // 새 항목은 매일. 구버전 서버는 모르는 칸이라 버린다(알파 피드백, 서버 0.23.0)
+                weekdays = listOf(0, 1, 2, 3, 4, 5, 6),
             ),
             sent,
         )
         assertNull("순서는 서버 기본값에 맡긴다", sent!!.order)
+    }
+
+    // --- 요일(알파 피드백 "무슨 요일에 할지를 체크", 서버 0.23.0) -------------- (Partly AI-generated (Claude))
+
+    @Test
+    fun `요일을 읽고 키가 없으면 매일로 본다`() = runTest {
+        val weekdaysOnly = block(
+            """{"id":3,"name":"출근 준비","default_min_minutes":10,"default_max_minutes":20,
+                "included_by_default":true,"weekdays":[4,0,1,2,3]}"""
+        )
+        val never = block(
+            """{"id":4,"name":"운동","default_min_minutes":30,"default_max_minutes":40,
+                "included_by_default":true,"weekdays":[]}"""
+        )
+        val views = (RoutineRepository(blocksApi(shower, weekdaysOnly, never)).blocks() as RoutineResult.Success).data
+
+        assertEquals("구버전 서버 · 예전 캐시", (0..6).toSet(), views[0].weekdays)
+        assertEquals((0..4).toSet(), views[1].weekdays)
+        assertEquals("빈 목록은 어느 요일에도 넣지 않음", emptySet<Int>(), views[2].weekdays)
+        assertTrue(views[1].includedOn(0))
+        assertFalse("토요일에는 기본으로 넣지 않는다", views[1].includedOn(5))
+        assertFalse(views[2].includedOn(0))
+    }
+
+    @Test
+    fun `수정 PATCH 본문에 요일을 오름차순으로 싣는다`() = runTest {
+        var sent: RoutineBlockWriteRequest? = null
+        val api = object : FakeRoutinesApi() {
+            override suspend fun updateBlock(id: Long, body: RoutineBlockWriteRequest) =
+                ok(shower).also { sent = body }
+        }
+
+        RoutineRepository(api).updateBlock(
+            BlockDraft(id = 1, name = "샤워", minText = "5", maxText = "10", weekdays = setOf(4, 0, 2))
+        )
+
+        val json = com.google.gson.Gson().toJsonTree(sent).asJsonObject
+        assertEquals("[0,2,4]", json.get("weekdays").toString())
+    }
+
+    @Test
+    fun `요일을 모두 끄면 빈 목록을 보낸다`() = runTest {
+        // null 이면 Gson 이 칸을 빼서 "안 바꿈" 이 된다. [] 은 "어느 요일에도 넣지 않음" 이라는 값이다.
+        var sent: RoutineBlockWriteRequest? = null
+        val api = object : FakeRoutinesApi() {
+            override suspend fun updateBlock(id: Long, body: RoutineBlockWriteRequest) =
+                ok(shower).also { sent = body }
+        }
+
+        RoutineRepository(api).updateBlock(
+            BlockDraft(id = 1, name = "샤워", minText = "5", maxText = "10", weekdays = emptySet())
+        )
+
+        assertEquals("[]", com.google.gson.Gson().toJsonTree(sent).asJsonObject.get("weekdays").toString())
+    }
+
+    @Test
+    fun `요일 400 은 요일 칸 아래로 간다`() {
+        assertEquals(
+            mapOf("weekdays" to "0~6 사이 요일만 넣을 수 있어요."),
+            RoutineRepository.toDraftErrors(mapOf("weekdays" to "0~6 사이 요일만 넣을 수 있어요.")),
+        )
     }
 
     @Test

@@ -1572,6 +1572,8 @@ private fun RoutineHost(
             onDropCost = viewModel::onDraftDropCost,
             onParallel = viewModel::onDraftParallel,
             onIncluded = viewModel::onDraftIncluded,
+            onWeekdays = viewModel::onDraftWeekdays,
+            weekdaysSupported = state.weekdaysSupported,
             onSave = viewModel::saveBlockDraft,
             onDelete = viewModel::deleteBlock,
             onDismiss = viewModel::dismissBlockDraft,
