@@ -60,6 +60,9 @@ object LocalStores {
         // 진행 중인 네트워크 응답으로 위치 경로를 다시 쓸 수 있다.
         runCatching { TripTrackingService.stop(app) }
             .onFailure { Log.w(TAG, "이동 추적 서비스 중지 실패", it) }
+        // 울리는 알람도 멈춘다. 앞 사용자의 알람이 계속 울리면 안 된다. (Partly AI-generated (Claude))
+        runCatching { com.swpp.wakeup.alarm.AlarmRingSession.stopAll(app) }
+            .onFailure { Log.w(TAG, "울리는 알람 중지 실패", it) }
 
         runCatching {
             // 해제가 먼저다. cancelAll 이 사본을 읽어 어떤 PendingIntent 를

@@ -13,7 +13,6 @@ import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.swpp.wakeup.R
-import com.swpp.wakeup.domain.model.AlarmSchedule
 import com.swpp.wakeup.domain.model.ArrivalVerdict
 
 /**
@@ -26,6 +25,14 @@ import com.swpp.wakeup.domain.model.ArrivalVerdict
 object AlarmNotifications {
 
     const val CHANNEL_ALARM = "jit.alarm"
+
+    // Partly AI-generated (Claude)
+    /**
+     * 울리는 알람의 포그라운드 서비스 알림 채널([AlarmRingService]). **소리가 없다** — 소리는 [AlarmRinger] 가 낸다.
+     * 소리 있는 [CHANNEL_ALARM] 에 띄우면 채널 소리와 알람 소리가 겹친다. 헤드업과 잠금 화면 위 화면을 띄우려고
+     * IMPORTANCE_HIGH 다. [CHANNEL_ALARM] 은 서비스를 못 띄운 기기의 마지막 수단으로 남긴다.
+     */
+    const val CHANNEL_RINGING = "jit.alarm.ringing"
     const val CHANNEL_TRIP = "jit.trip"
 
     /**
@@ -62,6 +69,9 @@ object AlarmNotifications {
     /** 알람 알림 id. 한 번에 하나만 울리므로 고정값을 쓴다. */
     const val NOTIFICATION_ALARM = 1001
 
+    /** 울릴 것이 없는 알람 서비스가 잠깐 올리는 알림 id([ringIdleNotification]) */
+    const val NOTIFICATION_RING_IDLE = 1007
+
     /** 경로 바꾸기 제안 알림 id. 한 번에 하나만 둔다(새 제안이 앞 것을 갈아 끼운다) */
     const val NOTIFICATION_REROUTE = 1004
 
@@ -93,9 +103,8 @@ object AlarmNotifications {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "계산된 기상 시각에 울려요"
-                // 전체화면 인텐트가 막힌 기기에서는 이 채널 소리가 유일한
-                // 알림 수단이다. 그래서 채널에도 알람 소리를 건다.
-                // 화면이 뜨면 AlarmRinger 가 이어받아 계속 울린다.
+                // 알람 서비스를 띄우지 못한 기기에서는 수신기가 이 채널로 알림을 띄우고,
+                // 그때 이 채널 소리가 확실한 소리다. 평소 울림은 [CHANNEL_RINGING] 이 맡는다.
                 setSound(
                     alarmSound,
                     AudioAttributes.Builder()
@@ -105,6 +114,21 @@ object AlarmNotifications {
                 )
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 500, 500)
+                setBypassDnd(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+        )
+
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_RINGING,
+                "울리는 알람",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "알람이 울리는 동안 끄기와 다시 울림 버튼을 보여 줘요"
+                // 소리와 진동은 앱이 직접 낸다(알람 음량). 채널까지 울리면 두 번 겹친다.
+                setSound(null, null)
+                enableVibration(false)
                 setBypassDnd(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
@@ -280,40 +304,66 @@ object AlarmNotifications {
             .build()
     }
 
+    // Partly AI-generated (Claude)
     /**
-     * 알람 알림. `setFullScreenIntent` 로 잠금화면 위에 화면을 띄운다.
+     * 울리는 알람의 알림. 포그라운드 서비스([AlarmRingService])의 알림이고, 서비스를 못 띄운 기기에서는 수신기가 직접
+     * 띄운다(그때는 [CHANNEL_ALARM] — 채널 소리가 유일한 소리다).
      *
-     * 이것이 알람 화면을 띄우는 **정식 경로**다. 백그라운드에서
-     * `startActivity` 를 직접 부르는 것은 Android 10+ 에서 막혀 있다.
+     * - `setFullScreenIntent` 로 잠금 화면 위에 알람 화면을 띄운다. 잠금 화면 권한이 꺼져 있으면 시스템은 이 알림을
+     *   헤드업으로만 띄운다. 그래서 **버튼이 화면과 같은 일을 해야 한다**([AlarmActionReceiver] → [AlarmAnswers]).
+     * - 소리는 [AlarmRinger] 가 낸다. 서비스 알림 채널([CHANNEL_RINGING])은 조용하다 — 채널도 울리면 두 소리가 겹친다.
+     * - 밀어서 지우면 다시 띄운다(`deleteIntent`). 울리는 동안 끌 버튼이 사라지면 안 된다.
      */
-    fun alarmNotification(context: Context, schedule: AlarmSchedule): Notification {
+    fun ringNotification(context: Context, ring: AlarmRing, channel: String = CHANNEL_RINGING): Notification {
         val fullScreen = PendingIntent.getActivity(
             context,
-            schedule.eventId.toInt(),
-            AlarmActivity.intent(context, schedule.eventId),
+            ring.eventId.toInt(),
+            AlarmActivity.intent(context, ring.eventId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val body = AlarmRingText.notificationBody(ring)
 
-        val body = listOfNotNull(
-            schedule.eventLine,
-            schedule.arrivalLine,
-        ).joinToString(" · ")
-
-        return NotificationCompat.Builder(context, CHANNEL_ALARM)
+        return NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification_alarm)
-            .setContentTitle("${com.swpp.wakeup.domain.model.ClockText.label(schedule.alarmLabel, schedule.meridiem) ?: schedule.alarmLabel} · 지금 일어날 시각")
+            .setContentTitle(AlarmRingText.notificationTitle(ring))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            // 사용자가 밀어서 지울 수 없게 한다. 알람은 해제해야 사라진다.
+            // 알람은 버튼으로 답해야 사라진다.
             .setOngoing(true)
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreen, true)
             .setContentIntent(fullScreen)
+            .setDeleteIntent(AlarmActionReceiver.pendingIntent(context, AlarmActionReceiver.ACTION_SWIPED, ring))
+            // Android 12+ 는 포그라운드 서비스 알림을 최대 10초 늦게 보일 수 있다. 알람은 바로 보여야 한다.
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(
+                0,
+                AlarmRingText.NOTIFICATION_DISMISS,
+                AlarmActionReceiver.pendingIntent(context, AlarmActionReceiver.ACTION_DISMISS, ring),
+            )
+            .addAction(
+                0,
+                AlarmRingText.snooze,
+                AlarmActionReceiver.pendingIntent(context, AlarmActionReceiver.ACTION_SNOOZE, ring),
+            )
             .build()
     }
+
+    /**
+     * 울릴 것이 없는데 서비스가 시작됐을 때 잠깐 올리는 알림(이미 답한 알람의 시작이 늦게 닿음). 포그라운드로 한 번은
+     * 올라가야 시스템이 앱을 멈추지 않는다. 곧바로 지운다. 울리는 알람의 알림([NOTIFICATION_ALARM])을 건드리지 않게
+     * id 를 따로 쓴다.
+     */
+    fun ringIdleNotification(context: Context): Notification =
+        NotificationCompat.Builder(context, CHANNEL_RINGING)
+            .setSmallIcon(R.drawable.ic_notification_alarm)
+            .setContentTitle("알람")
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
 
     /**
      * 이동 추적 알림. 포그라운드 서비스가 요구한다.
