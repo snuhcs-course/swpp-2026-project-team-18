@@ -112,7 +112,7 @@ android {
         applicationId = "com.swpp.wakeup"
         minSdk = 34
         targetSdk = 37
-        versionCode = 19
+        versionCode = 20
         // 서버 APP_VERSION 과 같은 자리수를 쓴다. 실기기에서 "어느 빌드인가" 를
         // 서버 버전과 나란히 읽을 수 있어야 원인을 좁힐 수 있다.
         //   0.1.0  P1 — 고정 규칙 알람
@@ -145,7 +145,7 @@ android {
         //   0.17.1 ONE store 재검증(c3ea88f + 약관 본문 보기, 11-28, 코드 19). Iteration 5 는 빠졌다
         // Iteration 5 FE 후보. 좌표 없는 관측을 받는 서버를 먼저 배포해야 해요.
         // ONE store 에는 0.17.1 이 이미 versionCode 19 로 올라갔다. 이 빌드를 올릴 때는 20 이상으로 올린다.
-        versionName = "0.18.0"
+        versionName = "0.19.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
