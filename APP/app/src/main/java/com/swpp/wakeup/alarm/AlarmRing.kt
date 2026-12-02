@@ -6,6 +6,8 @@ import com.swpp.wakeup.data.local.withDiskDefaults
 import com.swpp.wakeup.data.remote.AlarmLogInput
 import com.swpp.wakeup.domain.model.AlarmSchedule
 import com.swpp.wakeup.domain.model.ClockText
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * 지금 울리는 알람 하나. 소리([AlarmRingSession]) · 알림([AlarmNotifications.ringNotification]) · 화면([AlarmActivity]) ·
@@ -114,14 +116,22 @@ internal object AlarmRingText {
     /** 알림의 해제 버튼 */
     const val NOTIFICATION_DISMISS = "끄기"
 
-    /** 큰 시각을 ("오전", "7:30") 으로 */
-    fun clock(ring: AlarmRing): Pair<String, String> =
-        ClockText.split(ring.schedule.alarmLabel, ring.schedule.meridiem) ?: ("" to ring.schedule.alarmLabel)
+    /**
+     * 큰 시각을 ("오전", "7:30") 으로. **이 알람이 울린 시각**이다(알파 테스트 12-01 "알람 화면의 큰 시각").
+     *
+     * 저장해 둔 표시 글(`alarmLabel`)을 쓰지 않고 울린 시각([AlarmRing.ringAtMillis])에서 바로 만든다. 표시 글은 계획을 받을 때
+     * 만든 문자열이라 울린 뒤의 동기화 · 제안 마감이 기기 사본을 바꾸면 화면이 울린 알람과 다른 시각을 보였다.
+     * 미뤄서 다시 울린 알람은 다시 울린 시각이다.
+     */
+    fun clock(ring: AlarmRing, zone: ZoneId = ZoneId.systemDefault()): Pair<String, String> {
+        val local = Instant.ofEpochMilli(ring.ringAtMillis).atZone(zone)
+        return ClockText.meridiem(local.hour) to ClockText.clock(local.hour, local.minute)
+    }
 
     /** "오전 7:30 · 지금 일어날 시각" */
-    fun notificationTitle(ring: AlarmRing): String {
-        val (word, digits) = clock(ring)
-        return "${listOf(word, digits).filter(String::isNotEmpty).joinToString(" ")} · $HEADLINE"
+    fun notificationTitle(ring: AlarmRing, zone: ZoneId = ZoneId.systemDefault()): String {
+        val (word, digits) = clock(ring, zone)
+        return "$word $digits · $HEADLINE"
     }
 
     /** "오전 9:00 자료구조 · 오전 8:50 도착 예정" */
