@@ -275,4 +275,24 @@ class MorningLateRiskTest {
         assertNull(plan.notice)
         assertNull(plan.nextCheckAtMillis)
     }
+
+    @Test
+    fun `behind minutes are exact at every millisecond, not one less from float error`() {
+        // 샤워(계획 15분)를 25분 걸려 마치고 아침 식사(계획 10분)를 5분째 하는 중 → 정확히 10분 밀림.
+        // 분으로 따로 나눠 빼던 때는 1분 안의 밀리초 중 약 12% 에서 9분이 됐다(12-02 기기 테스트).
+        val s = MorningSession(
+            eventId = 7,
+            startedAtMillis = wake,
+            departByMillis = wake + 50 * minute,
+            plannedPrepMinutes = 25,
+            blocks = listOf(
+                MorningBlock(1, "샤워", 15.0, doneAtMillis = wake + 25 * minute),
+                MorningBlock(2, "아침 식사", 10.0),
+            ),
+        )
+        for (ms in 0L until minute step 7) {
+            val now = wake + 30 * minute + ms
+            assertEquals("ms=$ms", 10, MorningLateRisk.assess(s, now).behindMinutes)
+        }
+    }
 }

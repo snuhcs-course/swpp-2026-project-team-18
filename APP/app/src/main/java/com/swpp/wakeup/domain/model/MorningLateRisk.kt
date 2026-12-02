@@ -102,10 +102,13 @@ object MorningLateRisk {
     /** 밀린 분(소수). 기록을 다 마쳤으면 마지막으로 마친 시각에서 멈춘다 — 그 뒤는 준비가 아니다 */
     fun rawBehindMinutes(session: MorningSession, nowMillis: Long): Double {
         val at = if (session.isComplete) session.lastMarkMillis else max(nowMillis, session.lastMarkMillis)
-        val elapsed = (at - session.startedAtMillis) / MINUTE.toDouble()
         val donePlanned = session.done.filter { !it.parallelizable }.sumOf { it.plannedMinutes }
-        val running = (at - session.lastMarkMillis) / MINUTE.toDouble()
-        return elapsed - donePlanned - min(running, runningPlan(session))
+        // 밀리초로 먼저 빼고 한 번만 분으로 나눈다. 경과·진행 중을 따로 분으로 나눠 빼면 정확히 10분이어야 할 값이
+        // 9.999… 가 되고, 아래 floor 가 9분으로 보였다(12-02 기기 테스트가 가끔 실패해 찾았다, 표본의 약 12%).
+        val runningMillis = at - session.lastMarkMillis
+        val runningPlanMillis = Math.round(runningPlan(session) * MINUTE)
+        val creditedRunning = min(runningMillis, runningPlanMillis)
+        return (at - session.startedAtMillis - creditedRunning) / MINUTE.toDouble() - donePlanned
     }
 
     fun assess(session: MorningSession, nowMillis: Long): Assessment {

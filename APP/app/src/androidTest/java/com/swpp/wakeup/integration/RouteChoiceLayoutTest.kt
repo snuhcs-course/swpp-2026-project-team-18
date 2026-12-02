@@ -4,6 +4,8 @@ package com.swpp.wakeup.integration
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -126,7 +128,13 @@ class RouteChoiceLayoutTest {
         compose.setContent { WithExtras(selectedKey = "transit:extra9") }
 
         compose.onNodeWithTag("route_transit:extra9").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("route_selected").assertIsDisplayed()
+        // "선택" 표시는 extra9 카드 안에 있어야 한다. 카드 위쪽에 있어 카드만 스크롤하면 화면 밖일 수 있으니
+        // 표시 자체로 스크롤한다(12-02 에뮬레이터에서 카드 끝만 보이게 스크롤돼 실패했다).
+        // 카드는 누를 수 있어 자식을 합친다. 표시는 합치기 전 트리에서 찾는다.
+        compose.onNode(
+            hasTestTag("route_selected") and hasAnyAncestor(hasTestTag("route_transit:extra9")),
+            useUnmergedTree = true,
+        ).performScrollTo().assertIsDisplayed()
     }
 
     private fun save(name: String) {
