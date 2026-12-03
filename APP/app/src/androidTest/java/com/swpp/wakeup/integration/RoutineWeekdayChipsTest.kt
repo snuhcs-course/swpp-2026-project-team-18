@@ -110,6 +110,7 @@ class RoutineWeekdayChipsTest {
         compose.onNodeWithTag("routine_sum_next").assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithTag("routine_sum_day").assertTextEquals("토요일 기준")
         compose.onNodeWithTag("routine_sum").assertTextEquals("더하면 10분")
-        compose.onNodeWithText("평일").assertIsDisplayed()
+        // 창 높이에 맞춘 화면이라 두 번째 블록이 아래에 있을 수 있다. 스크롤해서 본다.
+        compose.onNodeWithText("평일").performScrollTo().assertIsDisplayed()
     }
 }
