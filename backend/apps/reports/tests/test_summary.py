@@ -279,24 +279,24 @@ TEMPLATE_CASES = {
     ),
     "no_late_tight": (
         make_report([on_time(3.2, 0), on_time(8.0, 1), on_time(12.0, 2)]),
-        "이 주 도착을 기록한 3번 중 3번 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
+        "이 주 도착을 기록한 3번 모두 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
         "지각은 없었지만 가장 아슬아슬한 날은 3분 전에 도착했어요. "
         "아슬아슬한 날이 있었으니 지금처럼 출발 시각을 지키면 좋아요.",
     ),
     "no_late_exact": (
         make_report([on_time(0.2, 0), on_time(8.0, 1), on_time(12.0, 2)]),
-        "이 주 도착을 기록한 3번 중 3번 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
+        "이 주 도착을 기록한 3번 모두 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
         "지각은 없었지만 가장 아슬아슬한 날은 일정 시작에 딱 맞춰 도착했어요. "
         "아슬아슬한 날이 있었으니 지금처럼 출발 시각을 지키면 좋아요.",
     ),
     "no_late_comfortable": (
         make_report([on_time(7.0, 0), on_time(8.0, 1), on_time(12.0, 2)]),
-        "이 주 도착을 기록한 3번 중 3번 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
+        "이 주 도착을 기록한 3번 모두 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
         "지각은 없었어요. 지금 설정을 그대로 유지해도 좋아요.",
     ),
     "no_target": (
         make_report([on_time(7.0, 0), on_time(8.0, 1), on_time(12.0, 2)], target_rate=None),
-        "이 주 도착을 기록한 3번 중 3번 정시 도착해 정시율 100%였어요. "
+        "이 주 도착을 기록한 3번 모두 정시 도착해 정시율 100%였어요. "
         "지각은 없었어요. 지금 설정을 그대로 유지해도 좋아요.",
     ),
     "cause_travel": (
@@ -356,7 +356,7 @@ TEMPLATE_CASES = {
     "in_progress": (
         make_report([on_time(5.0, 0)], week_complete=False),
         "진행 중인 주라 지금까지 기록만 요약했어요. "
-        "이 주 도착을 기록한 1번 중 1번 정시 도착했지만 기록이 적어 비율로 판단하기는 일러요. "
+        "이 주 도착 기록은 1번이고 정시에 도착했어요. 기록이 더 쌓이면 정시율로 알려 드릴게요. "
         "지각은 없었어요. 지금 설정을 그대로 유지해도 좋아요.",
     ),
     "trend_down": (
@@ -373,8 +373,28 @@ TEMPLATE_CASES = {
             [on_time(7.0, 0), on_time(8.0, 1), on_time(12.0, 2)],
             previous={"on_time_rate": 1.0, "on_time_rate_change_pp": 0},
         ),
-        "이 주 도착을 기록한 3번 중 3번 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
+        "이 주 도착을 기록한 3번 모두 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
         "지각은 없었어요. 지난주와 정시율이 같았어요. 지금 설정을 그대로 유지해도 좋아요.",
+    ),
+    # PROMPT_VERSION 6 (인간 평가 12-02): 모두 늦은 주, 기록이 절반 빠진 주.
+    "all_late_travel": (
+        make_report(
+            [late(-5.0, "travel_over", 0, {"travel_over": 8.0}), late(-9.0, "travel_over", 1, {"travel_over": 10.0}),
+             late(-15.0, "travel_over", 4, {"travel_over": 12.0})],
+            deviation={"prep_over": stat(), "depart_late": stat(),
+                       "travel_over": stat(3, 10.0, 2.0)},
+        ),
+        "이 주 도착을 기록한 3번 모두 늦어 정시율 0%로 목표 90%에 못 미쳤어요. "
+        "지각 3번은 모두 이동이 계획보다 오래 걸린 것 때문이었고 가장 많이 늦은 날은 금요일 15분이었어요. "
+        "이동 기록 3번을 보면 계획보다 평균 10분 더 걸렸어요. "
+        "다음 주에는 10분 먼저 나서거나 다른 경로를 골라 보세요.",
+    ),
+    "half_unobserved": (
+        make_report([on_time(8.0, 0), on_time(7.0, 1), on_time(9.0, 2),
+                     unseen(3), unseen(4), unseen(5)]),
+        "이 주 일정 6건 중 기록된 3번은 모두 정시였어요. "
+        "3건은 도착 기록이 없어 정시율을 확신하기는 어려워요. 지각은 없었어요. "
+        "위치 권한을 켜 두고 알람을 해제한 뒤 이동하면 출발·도착이 자동으로 기록돼요.",
     ),
     "travel_mean_wins_ties": (
         make_report(
@@ -382,7 +402,7 @@ TEMPLATE_CASES = {
             deviation={"prep_over": stat(), "depart_late": stat(3, 4.0, 1.0),
                        "travel_over": stat(3, 4.0, 2.0)},
         ),
-        "이 주 도착을 기록한 3번 중 3번 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
+        "이 주 도착을 기록한 3번 모두 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
         "지각은 없었어요. 이동 기록 3번을 보면 계획보다 평균 4분 더 걸렸어요. "
         "지금 설정을 그대로 유지해도 좋아요.",
     ),
@@ -392,7 +412,7 @@ TEMPLATE_CASES = {
             deviation={"prep_over": stat(2, 3.0, 0.0), "depart_late": stat(3, 5.0, 1.0),
                        "travel_over": stat(3, 3.0, 2.0)},
         ),
-        "이 주 도착을 기록한 3번 중 3번 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
+        "이 주 도착을 기록한 3번 모두 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
         "지각은 없었어요. 출발 기록 3번을 보면 계획보다 평균 5분 늦게 나섰어요. "
         "지금 설정을 그대로 유지해도 좋아요.",
     ),
@@ -402,7 +422,7 @@ TEMPLATE_CASES = {
             deviation={"prep_over": stat(), "depart_late": stat(),
                        "travel_over": stat(3, 1.0, 6.0)},
         ),
-        "이 주 도착을 기록한 3번 중 3번 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
+        "이 주 도착을 기록한 3번 모두 정시 도착해 정시율 100%로 목표 90%를 달성했어요. "
         "지각은 없었어요. 이동 시간 편차가 6분으로 큰 편이었어요. "
         "지금 설정을 그대로 유지해도 좋아요.",
     ),
@@ -446,7 +466,12 @@ class TestTemplate:
         assert "'~함', '~음', '~임' 으로 끝낸다" not in summary.SYSTEM_PROMPT
         assert "'~습니다'" in summary.SYSTEM_PROMPT
         assert "'한번 ~해 보세요'" in summary.SYSTEM_PROMPT
-        assert summary.PROMPT_VERSION == 5
+        assert summary.PROMPT_VERSION == 6
+        # 6: 인간 평가(12-02)에서 나온 것 — '~답니다' 어미, 한 번뿐인 지각, 원인 평균, 빠진 기록.
+        assert "'~답니다'" in summary.SYSTEM_PROMPT
+        assert "late 가 1 이면" in summary.SYSTEM_PROMPT
+        assert "top_cause_mean_min 은 그 원인으로 늦은 날에" in summary.SYSTEM_PROMPT
+        assert "unobserved 가 events 의 절반 이상이면" in summary.SYSTEM_PROMPT
         assert "thin_data" in summary.SYSTEM_PROMPT and "week_complete" in summary.SYSTEM_PROMPT
 
     # Partly AI-generated (Claude)

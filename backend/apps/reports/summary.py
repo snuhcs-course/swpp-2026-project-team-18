@@ -71,7 +71,7 @@ SOURCE_TEMPLATE = "template"
 # 3: 문장 끝을 해요체("~했어요", "~예요")로 바꿈(BE-R1). 템플릿·제안 문장도 함께 바꿨다.
 # 4: '~습니다' 와 '한번 ~해 보세요' 금지를 더함. 검사가 해요체가 아닌 문장을 버린다(BE-R1 리뷰 T-1·T-2).
 # 5: 기록이 적은 주(thin_data)와 진행 중인 주의 규칙을 더함(BE-LLM1, BE-R2).
-PROMPT_VERSION = 5
+PROMPT_VERSION = 6
 
 # LLM 을 부르는 가장 오래된 주. 비용 상한이고, 리포트의 90일 범위와도 맞다.
 LLM_MAX_WEEKS_BACK = 12
@@ -185,14 +185,17 @@ FACT_KEYS = (
 
 SYSTEM_PROMPT = """너는 알람 앱의 주간 리포트를 쓰는 도우미다. 사용자 메시지의 JSON 은 한 사용자의 한 주 기록을 집계한 값이다. 이 값만 근거로 한국어 요약 한 문단을 쓴다.
 1. 3~4문장, 300자 이내. 제목·목록·마크다운·이모지 없이 평문 한 문단.
-2. 친근한 해요체로 쓴다. 문장은 '~했어요', '~였어요', '~예요', '~해 보세요' 처럼 끝낸다. '~함'·'~음'·'~임'·'~다'·'~습니다' 로 끝내지 않는다.
-3. 숫자는 JSON 에 있는 값만 그대로 쓰고 모두 아라비아 숫자로 쓴다('두 번' 이 아니라 '2번'). '한 번도'·'한번 더'·'한번 ~해 보세요' 처럼 한글 수가 든 관용구도 쓰지 않는다. late 가 0 이면 '지각은 없었어요' 라고 쓴다. 새로 계산하거나 날짜·시각을 만들지 않는다.
-4. *_slack_min 은 일정 시작보다 일찍 도착한 분(음수면 늦은 분), *_mean_min 은 계획보다 더 걸리거나 늦은 분(음수면 덜 걸리거나 일찍)이다. late_max_min 은 가장 많이 늦은 분(양수), on_time_change_pp 는 지난주 대비 정시율 차이(%p), unobserved 는 도착 기록이 없는 일정 수, alarm_events 는 알람이 켜진 일정 수, top_cause 는 가장 많은 지각 원인이고 top_cause_count 는 그 건수, suggestion 은 마지막 문장의 근거다.
+2. 친근한 해요체로 쓴다. 모든 문장은 '~했어요', '~였어요', '~예요', '~해 보세요' 처럼 '요' 로 끝낸다. '~함'·'~음'·'~임'·'~다'·'~습니다'·'~답니다'·'~랍니다'·'~네요' 로 끝내지 않는다. 같은 낱말을 한 문장에서 되풀이하지 않는다.
+3. 숫자는 JSON 에 있는 값만 그대로 쓰고 모두 아라비아 숫자로 쓴다('한 번'·'두 번'·'네 번' 이 아니라 '1번'·'2번'·'4번'). '한 번도'·'한번 더'·'한번 ~해 보세요' 처럼 한글 수가 든 관용구도 쓰지 않는다. late 가 0 이면 '지각은 없었어요' 라고 쓴다. 새로 계산하거나 날짜·시각을 만들지 않는다.
+4. *_slack_min 은 일정 시작보다 일찍 도착한 분(음수면 늦은 분), *_mean_min 은 계획보다 더 걸리거나 늦은 분(음수면 덜 걸리거나 일찍)이다. late_max_min 은 가장 많이 늦은 분(양수), on_time_change_pp 는 지난주 대비 정시율 차이(%p), unobserved 는 도착 기록이 없는 일정 수, alarm_events 는 알람이 켜진 일정 수, top_cause 는 가장 많은 지각 원인이고 top_cause_count 는 그 건수, suggestion 은 마지막 문장의 근거다. top_cause_mean_min 은 그 원인으로 늦은 날에 그 단계(이동·출발·준비)가 계획보다 더 걸린 평균 분이다. 늦은 분이 아니고 전체 지각의 평균도 아니다. '평균 N분 늦었어요' 라고 쓰지 말고 '그날 이동이 계획보다 N분 더 걸렸어요' 처럼 그 단계의 차이로 쓴다. 늦은 분은 late_max_min 만 쓴다.
 5. null 은 기록이 없다는 뜻이다. 0 으로 읽지 말고 언급하지 않거나 '기록이 없어요' 라고만 쓴다.
 6. thin_data 가 false 면 순서: 정시율과 목표 → 지각과 주원인 → 지난주 대비 변화나 계획 대비 차이 중 하나 → 마지막 문장은 suggestion 의 뜻을 바꾸지 않고 다듬은 제안 하나.
 7. '학습' 이라는 낱말을 쓰지 않는다. 사용자를 탓하지 않는다. 없는 앱 기능을 말하지 않는다.
 8. thin_data 가 true 면 도착 기록이 적은 주다. 정시율 숫자나 %를 쓰지 않고, 목표를 달성했다거나 못 미쳤다고 쓰지 않는다. 도착을 기록한 횟수와 정시·지각 횟수만 말하고, 기록이 아직 적어 비율로 판단하기 이르다는 것과 suggestion 을 말한다.
-9. week_complete 가 false 면 아직 끝나지 않은 주다. 첫 문장에서 지금까지의 기록이라고 밝힌다."""
+9. week_complete 가 false 면 아직 끝나지 않은 주다. 첫 문장에서 지금까지의 기록이라고 밝힌다.
+10. late 가 1 이면 '가장 많이'·'최대'·'주된'·'평균' 을 쓰지 않는다. '지각 1번은 화요일에 4분 늦었고, 이동이 계획보다 오래 걸린 탓이었어요' 처럼 쓴다. late 가 events 와 같거나 on_time 이 0 이면 '0번 정시' 대신 '모두 늦었어요' 라고 쓴다.
+11. unobserved 가 events 의 절반 이상이면 정시율은 기록이 있는 일정만으로 낸 값이라 믿기 어렵다. 'N건은 도착 기록이 없어 정시율을 확신하기는 어려워요' 처럼 밝히고, 목표를 달성했다거나 못 미쳤다고 단정하지 않는다.
+12. 한 주를 칭찬하거나 평가하는 말('만족스러운', '큰 발전', '잘 활용')을 덧붙이지 않는다. JSON 에 없는 사실을 만들지 않는다."""
 
 # 검사용 패턴.
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
@@ -385,6 +388,10 @@ def _suggestion(facts: dict) -> str:
     if late > 0 and top == "준비 초과":
         return "오래 걸린 준비 항목의 시간 범위를 루틴에서 늘려 두면 알람이 그만큼 앞당겨져요."
     if late > 0 and top == "이동 초과":
+        travel = facts["travel_over_mean_min"]
+        if facts["top_cause_count"] == late and travel is not None and travel >= 3:
+            # 지각이 모두 이동 초과이고 이동이 평균 3분 이상 더 걸렸다 — 가끔이 아니라 늘 그렇다.
+            return f"다음 주에는 {travel}분 먼저 나서거나 다른 경로를 골라 보세요."
         return "이동이 계획보다 길어지는 날이 있었으니 다른 경로를 골라 보거나 몇 분 일찍 나서 보세요."
     if late > 0 and top == "계획 여유 부족":
         return "계획대로 움직여도 늦은 날이 있었으니 평소 준비 시간을 넉넉히 잡아 알람을 앞당겨 보세요."
@@ -425,24 +432,41 @@ def _overview(facts: dict) -> str:
     if arrived == 0:
         return f"이 주 일정 {events}건 모두 도착 기록이 없어 제때 도착했는지 알 수 없어요."
     if facts["thin_data"]:
+        if arrived == 1:
+            result = "정시에 도착했어요" if on_time == 1 else "늦었어요"
+            return f"이 주 도착 기록은 1번이고 {result}. 기록이 더 쌓이면 정시율로 알려 드릴게요."
         return (
             f"이 주 도착을 기록한 {arrived}번 중 {on_time}번 정시 도착했지만 "
             "기록이 적어 비율로 판단하기는 일러요."
         )
 
-    head = (
-        f"도착을 기록한 {arrived}번 중"
-        if events == arrived
-        else f"일정 {events}건 중 도착을 기록한 {arrived}번에서"
-    )
-    met, target = facts["target_met"], facts["target_pct"]
+    pct, met, target = facts["on_time_pct"], facts["target_met"], facts["target_pct"]
+    missing = facts["unobserved"]
+    if missing * 2 >= events:
+        # 일정의 절반 이상이 기록이 없으면 정시율은 기록된 일정만의 값이라 목표 달성을 단정하지 않는다.
+        if on_time == arrived:
+            result = f"기록된 {arrived}번은 모두 정시였어요"
+        elif on_time == 0:
+            result = f"기록된 {arrived}번은 모두 늦었어요"
+        else:
+            result = f"기록된 {arrived}번 중 {on_time}번 정시 도착해 정시율 {pct}%였어요"
+        return f"이 주 일정 {events}건 중 {result}. {missing}건은 도착 기록이 없어 정시율을 확신하기는 어려워요."
+
+    recorded = f"도착을 기록한 {arrived}번" if events == arrived else f"일정 {events}건 중 도착을 기록한 {arrived}번"
+    if on_time == arrived:
+        head = f"이 주 {recorded} 모두 정시 도착해 정시율 {pct}%"
+    elif on_time == 0:
+        head = f"이 주 {recorded} 모두 늦어 정시율 {pct}%"
+    else:
+        of = f"도착을 기록한 {arrived}번 중" if events == arrived else f"일정 {events}건 중 도착을 기록한 {arrived}번에서"
+        head = f"이 주 {of} {on_time}번 정시 도착해 정시율 {pct}%"
     if met is True:
         tail = f"로 목표 {target}%를 달성했어요."
     elif met is False:
         tail = f"로 목표 {target}%에 못 미쳤어요."
     else:
         tail = "였어요."
-    return f"이 주 {head} {on_time}번 정시 도착해 정시율 {facts['on_time_pct']}%{tail}"
+    return head + tail
 
 
 def _lateness(facts: dict) -> str:
