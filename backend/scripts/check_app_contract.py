@@ -296,7 +296,8 @@ def check_recurrence_scope(api: Api, events_api) -> None:
     query_key = literals(events_api, r'@Query\("([^"]+)"\)\s*scope:')
     if not check(
         "앱이 보내는 범위 이름을 읽었다",
-        following == ["following"] and body_key == ["scope"] and query_key == ["scope"],
+        # 0.23.0: `clearAlarmTime` 도 같은 `@Query("scope")` 를 쓴다. 이름이 하나로 같은지만 본다.
+        following == ["following"] and body_key == ["scope"] and set(query_key) == {"scope"},
         f"값={following} 본문 키={body_key} 쿼리 키={query_key}",
     ):
         return
@@ -370,7 +371,7 @@ def check_alarm_control(api: Api, events_api, event_id: int, plan_ok: bool) -> N
     ))
     if not check(
         "앱 요청 이름을 읽었다",
-        time_req == ["alarm_at"] and confirm_req == ["alarm_at"] and answer_req == ["proposed_alarm_at"],
+        time_req in (["alarm_at"], ["alarm_at", "scope"]) and confirm_req == ["alarm_at"] and answer_req == ["proposed_alarm_at"],
         f"time={time_req} confirm={confirm_req} answer={answer_req}",
     ):
         return

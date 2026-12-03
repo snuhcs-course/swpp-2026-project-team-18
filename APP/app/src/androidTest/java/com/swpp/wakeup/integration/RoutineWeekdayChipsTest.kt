@@ -2,7 +2,8 @@
 package com.swpp.wakeup.integration
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -46,7 +47,7 @@ class RoutineWeekdayChipsTest {
     private fun Phone(content: @Composable () -> Unit) {
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
-            JitTheme { Box(Modifier.requiredSize(360.dp, 900.dp)) { content() } }
+            JitTheme { Box(Modifier.requiredWidth(360.dp).fillMaxHeight()) { content() } }
         }
     }
 
