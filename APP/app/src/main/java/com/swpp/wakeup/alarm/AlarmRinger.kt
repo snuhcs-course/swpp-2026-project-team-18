@@ -6,6 +6,8 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.CombinedVibration
+import android.os.PowerManager
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.util.Log
@@ -15,6 +17,7 @@ import android.util.Log
  *
  * 액티비티가 아니라 object 인 이유 — 화면이 회전하거나 재생성될 때 소리가
  * 끊기거나 두 번 겹치면 안 된다. 재생 상태는 화면보다 오래 살아야 한다.
+ * 켜고 끄는 것은 [AlarmRingSession] 한 곳이다(화면이 없어도 울린다, 알파 테스트 12-01).
  *
  * **`USAGE_ALARM` 으로 재생한다.** 미디어 볼륨이 0 이어도, 무음 모드여도
  * 알람은 울려야 한다. 알람 스트림은 그렇게 동작한다.
@@ -65,6 +68,8 @@ object AlarmRinger {
                         .build()
                 )
                 setDataSource(context, uri)
+                // 화면이 꺼진 채 울려도(잠금 화면 권한 없음) 재생하는 동안 CPU 를 깨워 둔다.
+                setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
                 isLooping = true
                 prepare()
                 start()
@@ -91,10 +96,12 @@ object AlarmRinger {
         // 0.5초 진동 · 0.5초 정지 반복. index 1 부터 되풀이한다.
         val pattern = longArrayOf(0, 500, 500)
         runCatching {
+            // 알람 용도로 진동한다. 용도가 없으면 화면이 없는(백그라운드) 울림에서 시스템이 진동을 무시할 수 있다.
             vibrator.vibrate(
                 CombinedVibration.createParallel(
                     VibrationEffect.createWaveform(pattern, 1)
-                )
+                ),
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
             )
             vibrating = true
         }.onFailure { Log.w(TAG, "진동 실패", it) }

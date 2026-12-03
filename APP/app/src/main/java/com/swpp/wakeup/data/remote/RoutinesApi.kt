@@ -160,6 +160,12 @@ data class RoutineBlockDto(
     val checked: Boolean? = null,
     /** 이 일정에서 사용자가 직접 바꿨는가. 아니면 기본값을 따르는 중이다 */
     val explicit: Boolean? = null,
+    /**
+     * 기본으로 넣는 요일(0 = 월 … 6 = 일, 서버 0.23.0, alpha-feedback-server.md §4). `[]` 은 어느 요일에도 넣지 않음이다.
+     * 구버전 서버 · 예전 캐시는 키가 없어 null 이고 매일로 본다([com.swpp.wakeup.domain.model.RoutineWeekdays.fromWire]).
+     * (Partly AI-generated (Claude))
+     */
+    val weekdays: List<Int>? = null,
 ) {
     companion object {
         /** `drop_cost` 값. 서버 `RoutineBlock.DropCost` 와 짝이다. */
@@ -189,6 +195,12 @@ data class RoutineBlockWriteRequest(
     val parallelizable: Boolean? = null,
     @SerializedName("included_by_default") val includedByDefault: Boolean? = null,
     val order: Int? = null,
+    /**
+     * 기본으로 넣는 요일(0 = 월 … 6 = 일, 오름차순). `[]` 도 뜻이 있는 값(어느 요일에도 넣지 않음)이라 빈 목록은 그대로 간다 —
+     * Gson 은 null 만 뺀다. 구버전 서버(0.22.0 이하)는 모르는 칸이라 버린다. 범위 밖 값은 400 `weekdays`.
+     * (Partly AI-generated (Claude))
+     */
+    val weekdays: List<Int>? = null,
 )
 
 data class EventBlocksResponse(

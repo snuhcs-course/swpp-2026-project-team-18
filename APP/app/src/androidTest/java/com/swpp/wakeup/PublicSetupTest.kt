@@ -330,7 +330,7 @@ class PublicSetupTest {
         repeat(3) {
             click(row, scroll, 90_000)
             device.waitForIdle()
-            if (ui.withNode(row, scroll) { it.findObject(By.text("✓")) != null }) return
+            if (ui.withNode(row, scroll) { it.findObject(By.res("place_selected")) != null }) return
         }
         throw AssertionError("장소 선택 표시가 없음: $query")
     }

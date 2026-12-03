@@ -130,12 +130,71 @@ class ScheduledAlarmStore(context: Context) {
         prefs.stampOwner(appContext)
     }
 
+    // Partly AI-generated (Claude) — "지금 나가도 늦어요" 알람([LateAlarmPlan], 서버 0.23.0 `last_depart_at`).
+
+    /**
+     * 걸어 둔 늦음 알람. 기상 알람과 같은 모양이고 울릴 시각([AlarmSchedule.alarmAtMillis])이 마지막 출발 시각이다.
+     * 기상 알람 목록과 따로 둔다 — 섞이면 놓친 알람 판별([MissedAlarms])과 홈의 "등록된 알람" 수가 틀어진다.
+     */
+    fun lateAll(): List<AlarmSchedule> {
+        if (prefs.discardIfForeign(appContext)) return emptyList()
+        val raw = prefs.getString(KEY_LATE, null) ?: return emptyList()
+        return try {
+            gson.fromJson<List<AlarmSchedule>>(raw, TYPE).orEmpty()
+                .map { it.withDiskDefaults() }
+                .sortedBy { it.alarmAtMillis }
+        } catch (e: JsonSyntaxException) {
+            Log.w(TAG, "늦음 알람 사본을 읽을 수 없어 버린다", e)
+            prefs.edit { remove(KEY_LATE) }
+            emptyList()
+        }
+    }
+
+    fun replaceLate(schedules: List<AlarmSchedule>) {
+        prefs.edit {
+            if (schedules.isEmpty()) remove(KEY_LATE)
+            else putString(KEY_LATE, gson.toJson(schedules.sortedBy { it.alarmAtMillis }))
+        }
+        prefs.stampOwner(appContext)
+    }
+
+    fun findLate(eventId: Long): AlarmSchedule? = lateAll().firstOrNull { it.eventId == eventId }
+
+    fun removeLate(eventId: Long) {
+        val all = lateAll()
+        if (all.any { it.eventId == eventId }) replaceLate(all.filterNot { it.eventId == eventId })
+    }
+
+    /**
+     * 늦음 알람을 더 걸지 않을 일정. 이 기기가 출발 · 도착을 봤거나 늦음 알람이 이미 울렸다(일정마다 한 번).
+     * 동기화가 마지막 출발 시각을 뒤로 옮겨 와도 다시 걸지 않는다. 하루가 지나면 버린다.
+     */
+    fun lateSettledIds(nowMillis: Long = System.currentTimeMillis()): Set<Long> =
+        lateSettledEntries(nowMillis).keys
+
+    fun settleLate(eventId: Long, nowMillis: Long = System.currentTimeMillis()) {
+        val next = lateSettledEntries(nowMillis) + (eventId to nowMillis)
+        prefs.edit { putStringSet(KEY_LATE_SETTLED, next.map { (id, at) -> "$id@$at" }.toSet()) }
+        prefs.stampOwner(appContext)
+    }
+
+    private fun lateSettledEntries(nowMillis: Long): Map<Long, Long> {
+        if (prefs.discardIfForeign(appContext)) return emptyMap()
+        return prefs.getStringSet(KEY_LATE_SETTLED, null).orEmpty().mapNotNull { entry ->
+            val id = entry.substringBefore('@').toLongOrNull() ?: return@mapNotNull null
+            val at = entry.substringAfter('@', "").toLongOrNull() ?: return@mapNotNull null
+            (id to at).takeIf { at > nowMillis - MissedAlarms.HANDLED_TTL_MILLIS }
+        }.toMap()
+    }
+
     private companion object {
         const val TAG = "ScheduledAlarmStore"
         const val FILE = "jit_scheduled_alarms"
         const val KEY_SCHEDULES = "schedules"
         const val KEY_HANDLED = "handled"
         const val KEY_MISSED = "missed"
+        const val KEY_LATE = "late"
+        const val KEY_LATE_SETTLED = "late_settled"
         val TYPE = object : TypeToken<List<AlarmSchedule>>() {}.type
     }
 }

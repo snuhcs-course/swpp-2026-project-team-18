@@ -417,12 +417,11 @@ private fun ResultRow(
             }
         }
         Spacer(Modifier.width(10.dp))
-        Text(
-            text = if (isSelected) "✓" else "›",
-            color = if (isSelected) JitColor.Accent else JitColor.TextSecondary,
-            fontSize = if (isSelected) 16.sp else 18.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-        )
+        if (isSelected) {
+            JitCheck(JitColor.Accent, size = 16.dp, modifier = Modifier.testTag("place_selected"))
+        } else {
+            Text(text = "›", color = JitColor.TextSecondary, fontSize = 18.sp)
+        }
     }
 }
 

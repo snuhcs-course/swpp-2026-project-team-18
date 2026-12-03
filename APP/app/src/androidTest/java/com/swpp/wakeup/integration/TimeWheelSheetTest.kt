@@ -110,4 +110,55 @@ class TimeWheelSheetTest {
         open(7, 43, step = 5)
         readout().assertContentDescriptionEquals("오전 7:40")
     }
+
+    // Partly AI-generated (Claude) — 알파 피드백 12-01: 11 ↔ 12 를 지나면 오전/오후 열도 같이 바뀐다
+    @Test
+    fun 시를_11에서_12로_내리면_오후가_되고_다시_올리면_오전이_된다() {
+        open(11, 0)
+        tapCell("wheel_hour", "12")
+        readout().assertContentDescriptionEquals("오후 12:00")
+        compose.onNodeWithTag("wheel_ampm").assertContentDescriptionEquals("오전 오후 오후")
+
+        tapCell("wheel_hour", "11")
+        readout().assertContentDescriptionEquals("오전 11:00")
+        compose.onNodeWithTag("wheel_ampm").assertContentDescriptionEquals("오전 오후 오전")
+
+        compose.onNodeWithTag("wheel_confirm").performClick()
+        compose.waitForIdle()
+        assertEquals(11 to 0, confirmed)
+    }
+
+    @Test
+    fun 자정을_넘겨도_오전_오후가_바뀐다() {
+        open(23, 30)
+        tapCell("wheel_hour", "12")
+        readout().assertContentDescriptionEquals("오전 12:30")
+        compose.onNodeWithTag("wheel_ampm").assertContentDescriptionEquals("오전 오후 오전")
+        compose.onNodeWithTag("wheel_confirm").performClick()
+        compose.waitForIdle()
+        assertEquals(0 to 30, confirmed)
+
+        tapCell("wheel_hour", "11")
+        readout().assertContentDescriptionEquals("오후 11:30")
+        compose.onNodeWithTag("wheel_ampm").assertContentDescriptionEquals("오전 오후 오후")
+    }
+
+    @Test
+    fun 시를_12에서_1로_넘기면_오전_오후는_그대로다() {
+        open(12, 0)
+        tapCell("wheel_hour", "1")
+        readout().assertContentDescriptionEquals("오후 1:00")
+        tapCell("wheel_hour", "12")
+        readout().assertContentDescriptionEquals("오후 12:00")
+    }
+
+    @Test
+    fun 오전_오후를_직접_바꾼_뒤에도_시를_굴리면_그_쪽에서_이어_센다() {
+        open(10, 0)
+        tapCell("wheel_ampm", "오후")
+        readout().assertContentDescriptionEquals("오후 10:00")
+        tapCell("wheel_hour", "11")
+        tapCell("wheel_hour", "12")
+        readout().assertContentDescriptionEquals("오전 12:00")
+    }
 }

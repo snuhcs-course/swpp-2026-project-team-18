@@ -780,17 +780,21 @@ internal fun ScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            Text(
-                text = "‹",
-                color = JitColor.TextPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
+            // 누르는 영역 48dp, 화면 읽기 프로그램에는 "뒤로"(N31, 12-02 Figma 검토)
+            Box(
                 modifier = Modifier
+                    .size(48.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = enabled, onClick = onBack)
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-            )
-            Spacer(Modifier.width(4.dp))
+                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = "뒤로", onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "‹",
+                    color = JitColor.TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         } else {
             // 화살표 자리 대신 제목을 화면 여백에 맞춘다.
             Spacer(Modifier.width(4.dp))
@@ -1014,12 +1018,8 @@ private fun TagDropdown(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = if (on) "✓" else " ",
-                                    color = JitColor.Accent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                // 꺼져 있어도 같은 자리를 차지해 글자가 줄을 맞춘다
+                                com.swpp.wakeup.ui.common.JitCheck(if (on) JitColor.Accent else androidx.compose.ui.graphics.Color.Transparent, size = 12.dp)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = option.label,

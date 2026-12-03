@@ -62,6 +62,7 @@ import com.swpp.wakeup.ui.common.LineIcons
 import com.swpp.wakeup.ui.help.OnTimeProbabilitySheet
 import com.swpp.wakeup.ui.help.OnTimeSheetSpec
 import com.swpp.wakeup.ui.help.OnTimeSheetText
+import com.swpp.wakeup.ui.me.MeTabLogic
 import com.swpp.wakeup.ui.onboarding.CoachTarget
 import com.swpp.wakeup.ui.onboarding.coachmarkTarget
 import com.swpp.wakeup.ui.theme.JitColor
@@ -117,6 +118,9 @@ fun HomeScreen(
     proposalBusyId: Long? = null,
     notificationsEnabled: Boolean = true,
     onEnableNotifications: () -> Unit = {},
+    /** 잠금 화면 알람(Android 14 전체 화면 알림)을 쓸 수 있는가. 꺼져 있으면 홈 위에 [켜기] 안내를 띄운다 */
+    fullScreenAlarmAllowed: Boolean = true,
+    onEnableFullScreenAlarm: () -> Unit = {},
     onRoutineClick: (() -> Unit)? = null,
     onConfirmNextAlarm: ((UpcomingEvent) -> Unit)? = null,
     confirmBusyId: Long? = null,
@@ -162,12 +166,20 @@ fun HomeScreen(
                 HomeHeader(today = state.today, onHelpClick = onHelpClick)
             }
 
-            if (!notificationsEnabled) {
-                item(key = "notifications-disabled") {
-                    com.swpp.wakeup.ui.common.JitCard {
-                        Text("알림이 꺼져 있어요", color = JitColor.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("알람을 놓치지 않도록 알림을 켜 주세요", color = JitColor.TextSecondary, fontSize = 12.sp)
-                        com.swpp.wakeup.ui.common.JitSecondaryButton("알림 켜기", onEnableNotifications, Modifier.testTag("home_enable_notifications"))
+            // 알림이 꺼졌거나 잠금 화면 알람이 꺼졌으면 하나만 띄운다. 알림이 먼저다(MeTabLogic.homeBanner).
+            MeTabLogic.homeBanner(notificationsEnabled, fullScreenAlarmAllowed)?.let { banner ->
+                val notifications = banner.kind == MeTabLogic.PermissionKind.NOTIFICATIONS
+                item(key = if (notifications) "notifications-disabled" else "full-screen-disabled") {
+                    com.swpp.wakeup.ui.common.JitCard(
+                        modifier = Modifier.testTag(if (notifications) "home_notifications_banner" else "home_full_screen_banner"),
+                    ) {
+                        Text(banner.title, color = JitColor.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(banner.body, color = JitColor.TextSecondary, fontSize = 12.sp)
+                        com.swpp.wakeup.ui.common.JitSecondaryButton(
+                            banner.action,
+                            if (notifications) onEnableNotifications else onEnableFullScreenAlarm,
+                            Modifier.testTag(if (notifications) "home_enable_notifications" else "home_enable_full_screen"),
+                        )
                     }
                 }
             }
@@ -461,21 +473,26 @@ private fun HomeHeader(today: LocalDate, onHelpClick: (() -> Unit)?) {
             fontWeight = FontWeight.Bold,
         )
         onHelpClick?.let { help ->
+            // 보이는 원은 36dp, 누르는 영역은 48dp(N31, 12-02 Figma 검토)
             Box(
                 modifier = Modifier
                     .testTag("open_help")
-                    .size(36.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(JitColor.Surface2)
                     .clickable(role = Role.Button, onClick = help),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = LineIcons.help,
-                    contentDescription = "도움말",
-                    tint = JitColor.TextPrimary,
-                    modifier = Modifier.size(20.dp),
-                )
+                Box(
+                    modifier = Modifier.size(36.dp).clip(CircleShape).background(JitColor.Surface2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = LineIcons.help,
+                        contentDescription = "도움말",
+                        tint = JitColor.TextPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
@@ -865,13 +882,19 @@ private fun NextAlarmCard(
 /** 카드의 [시각 바꾸기](보조 버튼, 연필). */
 @Composable
 private fun ChangeTimeButton(onClick: () -> Unit) {
-    Row(
+    // 보이는 알약은 36dp, 누르는 영역은 48dp(N31, 12-02 Figma 검토)
+    Box(
         modifier = Modifier
             .testTag("next_alarm_change_time")
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Row(
+        modifier = Modifier
             .height(36.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(JitColor.Surface2)
-            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -883,7 +906,7 @@ private fun ChangeTimeButton(onClick: () -> Unit) {
             modifier = Modifier.size(16.dp),
         )
         Text(text = "시각 바꾸기", color = JitColor.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-    }
+    } }
 }
 
 /** 분이 바뀔 때마다 새 값을 내는 지금 시각(epoch ms). "N시간 M분 뒤" 를 화면이 떠 있는 동안 맞춘다. */

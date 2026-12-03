@@ -58,11 +58,82 @@ data class RoutineBlockView(
      * "기본 포함인데 이번엔 뺐다" 를 화면이 구분해 보여주기 위한 값이다.
      */
     val explicit: Boolean = false,
+    /**
+     * 기본으로 넣는 요일(0 = 월 … 6 = 일, 서버 `weekdays`, 0.23.0). 기본은 매일이고 구버전 서버도 매일로 본다.
+     * [includedByDefault] 가 꺼져 있으면 쓰이지 않는다([includedOn]).
+     */
+    val weekdays: Set<Int> = RoutineWeekdays.ALL,
 ) {
     /** 범위가 한 점이면 변동성이 없다고 신고한 것이다. 확률 계산이 시작되지 않는다 */
     val isPointRange: Boolean get() = minMinutes == maxMinutes
 
     val hasObservations: Boolean get() = observationCount > 0
+
+    /**
+     * 일정별 체크가 없을 때 [weekday] 요일 일정에 기본으로 들어가는가. 서버 `RoutineBlock.included_on` 과 같은 규칙이다 —
+     * 기본 포함이고 그 요일이 [weekdays] 에 있을 때. (Partly AI-generated (Claude))
+     */
+    fun includedOn(weekday: Int): Boolean = includedByDefault && weekday in weekdays
+}
+
+// Partly AI-generated (Claude)
+/**
+ * 루틴 블록의 요일(알파 피드백 "무슨 요일에 할지를 체크하면 자동으로 계산", alpha-feedback-server.md §4).
+ *
+ * 번호는 반복 일정 `repeat_weekdays` 와 같다(0 = 월 … 6 = 일). `[]` 은 "어느 요일에도 기본으로 넣지 않음" 이다.
+ */
+object RoutineWeekdays {
+    /** 블록 `weekdays` 를 받는 첫 서버. 그보다 낮거나 모르면 요일 칸을 그리지 않는다 */
+    const val SINCE_SERVER = "0.23.0"
+
+    val NAMES: List<String> = listOf("월", "화", "수", "목", "금", "토", "일")
+    val ALL: Set<Int> = (0..6).toSet()
+    val WEEKDAYS: Set<Int> = (0..4).toSet()
+    val WEEKEND: Set<Int> = setOf(5, 6)
+
+    /** 요일 바로 고르기. 지금 고른 요일이 이것과 같으면 그 칩이 켜진다 */
+    enum class Preset(val label: String, val days: Set<Int>) {
+        EVERYDAY("매일", ALL),
+        WEEKDAYS("평일", RoutineWeekdays.WEEKDAYS),
+        WEEKEND("주말", RoutineWeekdays.WEEKEND),
+    }
+
+    /** 서버가 요일을 받는가. 모르면 false — 0.22.0 서버는 `weekdays` 를 버리고 200 을 준다 */
+    fun supported(serverVersion: String?): Boolean =
+        com.swpp.wakeup.data.remote.ServerVersion.isAtLeast(serverVersion, SINCE_SERVER)
+
+    /** 날짜의 요일 번호 */
+    fun of(date: java.time.LocalDate): Int = date.dayOfWeek.value - 1
+
+    /** 서버 값 → 요일 집합. 키가 없으면(구버전 서버 · 예전 캐시) 매일. 0~6 밖은 버린다 */
+    fun fromWire(raw: List<Int>?): Set<Int> = raw?.filter { it in 0..6 }?.toSet() ?: ALL
+
+    /** 요일 집합 → 서버 값. 서버도 겹친 값을 줄이고 요일 순으로 저장한다 */
+    fun toWire(days: Set<Int>): List<Int> = days.filter { it in 0..6 }.sorted()
+
+    /** 한 요일을 켜고 끈다 */
+    fun toggle(days: Set<Int>, day: Int): Set<Int> = if (day in days) days - day else days + day
+
+    /** 블록 카드 · 폼에 쓰는 이름. "매일" / "평일" / "주말" / "요일 없음" / "월·수·금" */
+    fun label(days: Set<Int>): String = when (days) {
+        ALL -> "매일"
+        WEEKDAYS -> "평일"
+        WEEKEND -> "주말"
+        emptySet<Int>() -> "요일 없음"
+        else -> days.sorted().joinToString("·") { NAMES[it] }
+    }
+
+    /** 합계 기준 요일. 오늘이면 "오늘(화) 기준", 아니면 "목요일 기준" */
+    fun basisLabel(day: Int, today: Int): String =
+        if (day == today) "오늘(${NAMES[day]}) 기준" else "${NAMES[day]}요일 기준"
+
+    /** 폼의 요일 칩 아래 한 줄. 기본 포함이 꺼져 있으면 요일이 쓰이지 않는다는 것을 말한다 */
+    fun hint(days: Set<Int>, includedByDefault: Boolean): String = when {
+        !includedByDefault -> "기본 포함이 꺼져 있어 요일과 관계없이 일정마다 직접 체크해야 포함돼요"
+        days.isEmpty() -> "어느 요일에도 기본으로 넣지 않아요"
+        days == ALL -> "요일과 관계없이 모든 일정에 기본으로 넣어요"
+        else -> "${label(days)} 일정에만 기본으로 넣어요"
+    }
 }
 
 /**
@@ -126,8 +197,39 @@ data class RoutineEditorState(
 
     /** 편집 중인 블록. null 이면 시트가 닫혀 있다 */
     val editing: BlockDraft? = null,
+
+    /**
+     * 서버가 블록 요일(`weekdays`)을 받는가([RoutineWeekdays.supported], 0.23.0). 아니거나 모르면 요일 칸과 요일별 합계를
+     * 그리지 않는다. (Partly AI-generated (Claude))
+     */
+    val weekdaysSupported: Boolean = false,
 ) {
     val includedCount: Int get() = blocks.count { it.checked }
+
+    // Partly AI-generated (Claude)
+    /**
+     * 합계에 넣는 블록. 일정별 모드는 서버가 준 체크(그 일정의 요일까지 따진 값)를 그대로 쓴다. 정의 모드에서 [weekday] 를
+     * 주면 서버와 같은 규칙(기본 포함 + 그 요일, [RoutineBlockView.includedOn])으로 고른다. null 이면 요일을 보지 않는다.
+     */
+    fun includedOn(weekday: Int?): List<RoutineBlockView> =
+        if (isEventMode || weekday == null) blocks.filter { it.checked } else blocks.filter { it.includedOn(weekday) }
+
+    /**
+     * 요일별 합계를 보일 것인가. 정의 모드이고 서버가 요일을 받으며, 기본 포함인 블록 중 매일이 아닌 것이 있을 때만이다.
+     * 모두 매일이면 어느 요일이든 합이 같아 기준 요일이 소음이다.
+     */
+    val showsWeekdaySum: Boolean
+        get() = !isEventMode && weekdaysSupported &&
+            blocks.any { it.includedByDefault && it.weekdays != RoutineWeekdays.ALL }
+
+    /** "더하면 42~68분"([simpleSumLabel])을 [weekday] 요일 기준으로. null 이면 요일을 보지 않는다 */
+    fun sumLabelOn(weekday: Int?): String? {
+        val included = includedOn(weekday)
+        if (included.isEmpty()) return null
+        val lo = included.sumOf { it.minMinutes }
+        val hi = included.sumOf { it.maxMinutes }
+        return if (lo == hi) "더하면 ${lo}분" else "더하면 ${lo}~${hi}분"
+    }
 
     // AI-generated (Claude) — fix/iter4-he-bugs 이식(11-19)
     /**
@@ -138,15 +240,8 @@ data class RoutineEditorState(
      */
     fun acceptsBlocksFor(requested: Long?): Boolean = eventId == requested
 
-    /** "더하면 42~68분". 포함된 블록만 단순히 더한다(11-17: 내부 용어 "단순 합" 대신 해요체 화면 말) */
-    val simpleSumLabel: String?
-        get() {
-            val included = blocks.filter { it.checked }
-            if (included.isEmpty()) return null
-            val lo = included.sumOf { it.minMinutes }
-            val hi = included.sumOf { it.maxMinutes }
-            return if (lo == hi) "더하면 ${lo}분" else "더하면 ${lo}~${hi}분"
-        }
+    /** "더하면 42~68분". 포함된 블록만 단순히 더한다(11-17: 내부 용어 "단순 합" 대신 해요체 화면 말). 요일을 보지 않는다 */
+    val simpleSumLabel: String? get() = sumLabelOn(null)
 
     val isEventMode: Boolean get() = eventId != null
 
@@ -177,7 +272,9 @@ data class BlockDraft(
     val dropCost: DropCost = DropCost.MEDIUM,
     val parallelizable: Boolean = false,
     val includedByDefault: Boolean = true,
-    /** 필드별 오류. 키는 `name` / `min` / `max` */
+    /** 기본으로 넣는 요일(0 = 월 … 6 = 일). 새 항목은 매일. 비어 있어도 된다(어느 요일에도 기본으로 넣지 않음) */
+    val weekdays: Set<Int> = RoutineWeekdays.ALL,
+    /** 필드별 오류. 키는 `name` / `min` / `max` / `weekdays` */
     val errors: Map<String, String> = emptyMap(),
 ) {
     val isNew: Boolean get() = id == null

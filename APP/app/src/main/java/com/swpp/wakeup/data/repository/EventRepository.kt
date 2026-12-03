@@ -826,10 +826,14 @@ class EventRepository(
     /**
      * 직접 정한 알람 시각 저장(BE-H3b). [alarmAt] 은 오프셋이 붙은 시각([com.swpp.wakeup.domain.model.UserAlarmRule.wire]).
      * 400(지난 시각 · 시작 5분 전 이후 · 24시간 이전)은 서버 문구를 그대로 돌려준다.
+     *
+     * 반복 회차에 [scope] 가 [EventScope.FOLLOWING] 이면 이후 회차도 같은 간격(시작 몇 분 전)으로 맞춘다(서버 0.23.0,
+     * alpha-feedback-server.md §3). 409 `alarm_unavailable`(이 회차를 계산하지 못함) · 400 `scope`(다른 수정과 겹침) ·
+     * 400 `alarm_at`(그사이 일정 시각이 바뀜)은 [Result.Failure.errorCode] · [Result.Failure.fields] 로 돌려준다.
      */
-    suspend fun setUserAlarm(eventId: Long, alarmAt: String): Result<AlarmPlanView> = guard {
-        val response = api.setAlarmTime(eventId, AlarmTimeRequest(alarmAt))
-        val dto = unwrap(response) ?: return@guard Result.Failure(errorMessage(response))
+    suspend fun setUserAlarm(eventId: Long, alarmAt: String, scope: EventScope? = null): Result<AlarmPlanView> = guard {
+        val response = api.setAlarmTime(eventId, AlarmTimeRequest(alarmAt, RecurrenceScope.alarmWire(scope)))
+        val dto = unwrap(response) ?: return@guard failureFrom(response.code(), response.errorBody()?.string())
         cache?.saveEvent(dto)
         dto.toPlanView(ZoneId.systemDefault())?.let { Result.Success(it) }
             ?: Result.Failure("시각은 저장했지만 알람 계획을 읽을 수 없어요.")
@@ -861,18 +865,27 @@ class EventRepository(
             ?: Result.Failure("답했지만 알람 계획을 읽을 수 없어요.")
     }
 
-    /** 추천 시각으로 되돌리기(BE-H3b) */
-    suspend fun clearUserAlarm(eventId: Long): Result<AlarmPlanView> = guard {
-        val response = api.clearAlarmTime(eventId)
-        val dto = unwrap(response) ?: return@guard Result.Failure(errorMessage(response))
+    /** 추천 시각으로 되돌리기(BE-H3b). [scope] 가 [EventScope.FOLLOWING] 이면 이후 회차도 되돌린다(서버 0.23.0) */
+    suspend fun clearUserAlarm(eventId: Long, scope: EventScope? = null): Result<AlarmPlanView> = guard {
+        val response = api.clearAlarmTime(eventId, RecurrenceScope.alarmWire(scope))
+        val dto = unwrap(response) ?: return@guard failureFrom(response.code(), response.errorBody()?.string())
         cache?.saveEvent(dto)
         dto.toPlanView(ZoneId.systemDefault())?.let { Result.Success(it) }
             ?: Result.Failure("되돌렸지만 알람 계획을 읽을 수 없어요.")
     }
 
-    suspend fun saveRiskOption(eventId: Long, tau: Double): Result<AlarmPlanView> = guard {
-        val response = api.update(eventId, EventUpdateRequest(tauOverride = tau))
-        val dto = unwrap(response) ?: return@guard Result.Failure(errorMessage(response))
+    /**
+     * 빠르게 고르기 칸(τ)을 저장한다(`PATCH tau_override`). 반복 회차에 [scope] 가 [EventScope.FOLLOWING] 이면 일정 수정과
+     * 같은 `scope: following` 을 실어 이후 회차에도 같은 칸을 쓴다(iter4 A2). 그 밖에는 지금 본문 그대로다.
+     */
+    suspend fun saveRiskOption(eventId: Long, tau: Double, scope: EventScope? = null): Result<AlarmPlanView> = guard {
+        val response = if (scope == EventScope.FOLLOWING) {
+            val patch = com.google.gson.JsonObject().apply { addProperty("tau_override", tau) }
+            api.patch(eventId, RecurrenceScope.withScope(patch, scope).toString().toRequestBody(JSON_MEDIA))
+        } else {
+            api.update(eventId, EventUpdateRequest(tauOverride = tau))
+        }
+        val dto = unwrap(response) ?: return@guard failureFrom(response.code(), response.errorBody()?.string())
         cache?.saveEvent(dto)
         dto.toPlanView(ZoneId.systemDefault())?.let { Result.Success(it) }
             ?: Result.Failure("선택은 저장했지만 알람을 계산하지 못했어요.")
@@ -1140,18 +1153,22 @@ internal fun RouteCandidateResponse.toChoice(
     val groups = listOf(car, transit, walk, bicycle)
     val candidates = if (groups.any { it != null }) groups.flatMap { it.orEmpty() } else results.orEmpty()
     val all = candidates.distinctBy { it.key }.map { it.toOption(fetchedAtElapsedMs) }
-    // 수단별로 자른다. 전체 6개 상한은 자동차·도보·자전거 후보를 없앨 수 있다.
+    // 수단별로 자른다. 전체 6개 상한은 자동차·도보·자전거 후보를 없앨 수 있다. 대중교통은 상한이 없다(서버 0.23.0).
     val options = RouteMode.entries.flatMap { mode ->
-        all.filter { it.travelMode == mode }.take(mode.candidateLimit)
+        mode.limit(all.filter { it.travelMode == mode })
     }
-    val fallback = candidates.filter { candidate -> options.any { it.key == candidate.key } }
+    // 서버가 고르지 않았을 때의 기본값. "더 보기" 아래의 extra 후보는 고르지 않는다(서버 recommended · fastest 와 같은 규칙).
+    val shown = candidates.filter { candidate -> options.any { it.key == candidate.key } }
+    val fallback = (shown.filterNot { it.extra == true }.ifEmpty { shown })
         .minWithOrNull(compareBy<RouteCandidateDto> { it.minutes }.thenBy { it.transfers })
     // 기본 선택은 지난번에 고른 경로·자주 쓰는 수단이 먼저다(todo §2 "경로 기본 선택"). 차가 없는
     // 사람에게 자동차가 가장 빠르다고 자동차 탭을 열지 않는다. 근거가 없으면 가장 빠른 후보.
+    // 지난번 경로는 extra 여도 그대로 둔다(서버는 주지 않지만, 오면 화면이 "더 보기" 를 펼쳐 보인다).
     val preferred = preferredKey?.takeIf { key -> options.any { it.key == key } }
     // P16. 기록이 없으면 서버의 요금을 따진 추천(최단과 거의 같은 시간에 확실히 싼 경로), 그다음 최단.
-    val recommended = recommendedKey?.takeIf { key -> options.any { it.key == key } }
-    val fastest = fastestKey?.takeIf { key -> options.any { it.key == key } }
+    // 둘 다 서버가 extra 를 빼고 고른다. 앱도 extra 를 가리키면 쓰지 않는다.
+    val recommended = recommendedKey?.takeIf { key -> options.any { it.key == key && !it.extra } }
+    val fastest = fastestKey?.takeIf { key -> options.any { it.key == key && !it.extra } }
     return RouteChoice(
         originLabel = this.origin?.label?.takeIf { it.isNotBlank() } ?: origin?.name ?: "집",
         destination = destination.name,
@@ -1225,6 +1242,7 @@ internal fun RouteCandidateDto.toOption(fetchedAtElapsedMs: Long = 0L): RouteOpt
         segments = RouteSegments(
             segments.orEmpty().mapNotNull { it.toSegment(fetchedAtElapsedMs) }
         ),
+        extra = extra == true,
     )
 }
 
@@ -1778,6 +1796,9 @@ internal fun EventDto.toSchedule(zone: ZoneId, profile: ProfileDto): AlarmSchedu
             ?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
             ?.toInstant()?.toEpochMilli(),
         startAtMillis = start.toInstant().toEpochMilli(),
+        lastDepartAtMillis = plan.lastDepartAt
+            ?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
+            ?.toInstant()?.toEpochMilli(),
         alarmLabel = alarmLocal.format(ALARM_FORMAT),
         meridiem = if (alarmLocal.hour < 12) "AM" else "PM",
         eventLine = "${com.swpp.wakeup.domain.model.ClockText.label(startLocal)} $title",

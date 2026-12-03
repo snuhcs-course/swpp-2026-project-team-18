@@ -79,9 +79,10 @@ internal class DemoUi(private val device: UiDevice) {
         val (hour, minute) = time.split(":").map(String::toInt)
         await(By.res("wheel_hour"))
         onDialReady()
-        wheelTo("wheel_ampm", if (hour >= 12) "오후" else "오전", listOf("오전", "오후"), loop = false)
+        // 시 열이 11 ↔ 12 를 지나면 오전/오후가 같이 바뀐다. 그래서 오전/오후는 시를 맞춘 뒤 맨 끝에 맞춘다.
         wheelTo("wheel_hour", (if (hour % 12 == 0) 12 else hour % 12).toString(), (1..12).map(Int::toString), loop = true)
         wheelTo("wheel_minute", "%02d".format(minute), (0..59).map { "%02d".format(it) }, loop = true)
+        wheelTo("wheel_ampm", if (hour >= 12) "오후" else "오전", listOf("오전", "오후"), loop = false)
     }
 
     /**

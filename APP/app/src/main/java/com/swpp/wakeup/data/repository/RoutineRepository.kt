@@ -13,6 +13,7 @@ import com.swpp.wakeup.data.remote.RoutinesApi
 import com.swpp.wakeup.domain.model.BlockDraft
 import com.swpp.wakeup.domain.model.DropCost
 import com.swpp.wakeup.domain.model.RoutineBlockView
+import com.swpp.wakeup.domain.model.RoutineWeekdays
 import retrofit2.Response
 import java.io.IOException
 import kotlin.math.abs
@@ -217,6 +218,7 @@ class RoutineRepository(
                     "name" -> out["name"] = text
                     "default_min_minutes" -> out["min"] = text
                     "default_max_minutes" -> out["max"] = text
+                    "weekdays" -> out["weekdays"] = text
                     else -> spill += text
                 }
             }
@@ -309,6 +311,8 @@ private fun RoutineBlockDto.toView(): RoutineBlockView {
         // 곧 이 일정의 상태다.
         checked = checked ?: includedByDefault,
         explicit = explicit ?: false,
+        // 구버전 서버 · 예전 캐시는 키가 없다. 서버 기본값(매일)과 같게 본다.
+        weekdays = RoutineWeekdays.fromWire(weekdays),
     )
 }
 
@@ -340,5 +344,7 @@ private fun BlockDraft.toWriteRequest(): RoutineBlockWriteRequest? {
         dropCost = checked.dropCost.wire,
         parallelizable = checked.parallelizable,
         includedByDefault = checked.includedByDefault,
+        // 생성에도 싣는다. 0.22.0 이하 서버는 모르는 칸이라 버리고 매일로 둔다(요일 칸도 그때는 그리지 않는다).
+        weekdays = RoutineWeekdays.toWire(checked.weekdays),
     )
 }

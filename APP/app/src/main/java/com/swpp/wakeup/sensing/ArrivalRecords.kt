@@ -2,6 +2,7 @@ package com.swpp.wakeup.sensing
 
 import android.content.Context
 import android.util.Log
+import com.swpp.wakeup.alarm.LateAlarms
 import com.swpp.wakeup.data.local.ArrivalStore
 
 // Partly AI-generated (Claude)
@@ -21,6 +22,8 @@ object ArrivalRecords {
         TripLiveState.recordArrival(eventId, atMillis)
         runCatching { ArrivalStore(context).record(eventId, atMillis) }
             .onFailure { Log.w(TAG, "도착을 디스크에 남기지 못했다: 일정 $eventId", it) }
+        // 도착했으면 "지금 나가도 늦어요" 는 울릴 일이 없다.
+        LateAlarms.settle(context, eventId)
     }
 
     /** 서버에서 확인한 도착. 이 기기가 이미 아는 도착은 덮지 않는다 */
@@ -29,6 +32,7 @@ object ArrivalRecords {
         TripLiveState.restoreArrivals(mapOf(eventId to atMillis))
         runCatching { ArrivalStore(context).record(eventId, atMillis) }
             .onFailure { Log.w(TAG, "서버 도착을 디스크에 남기지 못했다: 일정 $eventId", it) }
+        LateAlarms.settle(context, eventId)
     }
 
     /** 디스크 사본을 메모리로 되살린다. 화면·서비스가 시작할 때 부른다 */

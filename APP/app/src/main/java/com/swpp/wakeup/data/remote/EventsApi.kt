@@ -52,9 +52,12 @@ interface EventsApi {
     @POST("api/events/{id}/alarm/confirm")
     suspend fun confirmAlarm(@Path("id") id: Long, @Body body: AlarmConfirmRequest): Response<EventDto>
 
-    /** 추천 시각으로 되돌리기(BE-H3b). 직접 정한 시각이 없어도 200 */
+    /**
+     * 추천 시각으로 되돌리기(BE-H3b). 직접 정한 시각이 없어도 200. 반복 회차에 [scope] `following` 이면 이 회차와
+     * 이후 회차 모두를 되돌린다(서버 0.23.0, docs/iter5/alpha-feedback-server.md §3). null 이면 보내지 않는다(그 회차만)
+     */
     @DELETE("api/events/{id}/alarm/time")
-    suspend fun clearAlarmTime(@Path("id") id: Long): Response<EventDto>
+    suspend fun clearAlarmTime(@Path("id") id: Long, @Query("scope") scope: String? = null): Response<EventDto>
 
     // Partly AI-generated (Claude)
     /**
@@ -565,6 +568,12 @@ data class RouteCandidateDto(
      * (Partly AI-generated (Claude))
      */
     @SerializedName("member_keys") val memberKeys: List<String>? = null,
+    /**
+     * 대표 대중교통 7개 밖이거나 너무 느린 경로(서버 0.23.0, alpha-feedback-server.md §1). 대표 뒤에 따로 분 순으로
+     * 온다. 실시간 도착(`arrivals`)이 없고 비교 배지가 없을 수 있다. 구버전 서버는 주지 않아 null 이고 그때는 대표로 본다.
+     * (Partly AI-generated (Claude))
+     */
+    val extra: Boolean? = null,
 ) {
     val routePoints: List<List<Double>> get() = path.toLatLngPairs()
 }
@@ -723,6 +732,13 @@ data class AlarmPlanDto(
     @SerializedName("alarm_confirmed_at") val alarmConfirmedAt: String? = null,
     /** 답을 기다리는 "바꿀까요" 제안(BE-H3d). 없거나 구버전 서버면 null */
     @SerializedName("alarm_proposal") val alarmProposal: AlarmProposalDto? = null,
+    // Partly AI-generated (Claude)
+    /**
+     * 마지막 출발 시각(서버 0.23.0, alpha-feedback-server.md §2). 일정 시작 − 이동 예상(평균, 올림)이다. 버퍼도 τ 도
+     * 빼지 않아 [departBy] 보다 늦다. 이때까지 나가지 않았으면 지금 나가도 늦는다. 이 시각에 "지금 나가도 늦어요"
+     * 알람을 건다([com.swpp.wakeup.alarm.LateAlarmPlan]). 계산하지 못한 계획 · 구버전 서버면 null.
+     */
+    @SerializedName("last_depart_at") val lastDepartAt: String? = null,
     /**
      * [onTimeProbability] 가 null 인 **이유**. 화면이 구체적으로 안내해야
      * 사용자가 할 행동이 정해진다. 값마다 사용자가 할 일이 다르다.
@@ -1180,8 +1196,14 @@ data class ProfileUpdateRequest(
 )
 
 // Partly AI-generated (Claude)
-/** `PUT /api/events/{id}/alarm/time` 본문. 시각에는 오프셋을 붙인다(`2026-11-17T08:10:00+09:00`) */
-data class AlarmTimeRequest(@SerializedName("alarm_at") val alarmAt: String)
+/**
+ * `PUT /api/events/{id}/alarm/time` 본문. 시각에는 오프셋을 붙인다(`2026-11-17T08:10:00+09:00`).
+ * [scope] 가 `following` 이면 이 회차와 이후 회차 모두(같은 간격, 서버 0.23.0). null 이면 보내지 않는다(그 회차만)
+ */
+data class AlarmTimeRequest(
+    @SerializedName("alarm_at") val alarmAt: String,
+    @SerializedName("scope") val scope: String? = null,
+)
 
 /** `POST …/alarm/confirm` 본문. 화면에 보인 울릴 시각. null 이면 지금 울릴 시각을 그대로 확인한다 */
 data class AlarmConfirmRequest(@SerializedName("alarm_at") val alarmAt: String?)

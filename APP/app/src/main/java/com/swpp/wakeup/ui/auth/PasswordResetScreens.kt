@@ -285,10 +285,5 @@ private fun WakingHint(waking: Boolean) {
 
 @Composable
 internal fun MatchCheck() {
-    Text(
-        text = "✓",
-        color = JitColor.Green,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Bold,
-    )
+    com.swpp.wakeup.ui.common.JitCheck(JitColor.Green, size = 16.dp)
 }

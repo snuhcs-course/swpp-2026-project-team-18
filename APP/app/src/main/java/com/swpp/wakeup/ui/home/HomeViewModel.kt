@@ -90,6 +90,7 @@ import com.swpp.wakeup.domain.model.LiveRoute
 import com.swpp.wakeup.domain.model.RouteSegments
 import com.swpp.wakeup.domain.model.MorningSession
 import com.swpp.wakeup.domain.model.RoutineEditorState
+import com.swpp.wakeup.domain.model.RoutineWeekdays
 import com.swpp.wakeup.sensing.ArrivalRecords
 import com.swpp.wakeup.sensing.BlockObservationQueue
 import com.swpp.wakeup.sensing.ObservationUploadGate
@@ -1870,9 +1871,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val alarmTimeSheet: StateFlow<AlarmTimeSheetState> = alarmDecisionViewModel.state
 
     fun loadRiskOptions(eventId: Long) = alarmDecisionViewModel.loadOptions(eventId)
-    fun saveAlarmTimeOption(eventId: Long, key: String) = alarmDecisionViewModel.choose(eventId, key)
-    fun saveAlarmTimeCustom(eventId: Long, minutesOfDay: Int) = alarmDecisionViewModel.custom(eventId, minutesOfDay)
-    fun revertAlarmTime(eventId: Long) = alarmDecisionViewModel.revert(eventId)
+    // 반복 회차면 시트가 물은 범위(알파 피드백 12-01). null 은 그 회차만이다. 저장 뒤 목록을 다시 받아 이후 회차의 새 시각도 보인다.
+    fun saveAlarmTimeOption(eventId: Long, key: String, scope: EventScope? = null) =
+        alarmDecisionViewModel.choose(eventId, key, scope)
+    fun saveAlarmTimeCustom(eventId: Long, minutesOfDay: Int, scope: EventScope? = null) =
+        alarmDecisionViewModel.custom(eventId, minutesOfDay, scope)
+    fun revertAlarmTime(eventId: Long, scope: EventScope? = null) = alarmDecisionViewModel.revert(eventId, scope)
 
     private suspend fun onAlarmTimeSaved(plan: AlarmPlanView): String? {
         return synchronizeAlarmTime(plan, afterSave = true)
@@ -2064,22 +2068,36 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** 확인을 보내는 중인 일정. ④ 의 버튼을 막는다 */
     val confirmBusyId: StateFlow<Long?> = _confirmBusyId.asStateFlow()
 
-    /** ④ 의 [추천 시각으로 되돌리기](BE-H3b, `DELETE …/alarm/time`). 시트를 열지 않고 바로 되돌린다 */
-    fun revertAlarmFromPlan(eventId: Long) {
+    /**
+     * ④ 의 [추천 시각으로 되돌리기](BE-H3b, `DELETE …/alarm/time`). 시트를 열지 않고 바로 되돌린다.
+     * 반복 회차에서 "이후 일정 모두" 를 골랐으면 [scope] 로 이후 회차도 되돌린다(알파 피드백 12-01, 서버 0.23.0).
+     */
+    fun revertAlarmFromPlan(eventId: Long, scope: EventScope? = null) {
         if (!UserAlarmRule.supported(ServerWarmup.serverVersion)) return
+        // 낮은 서버는 `scope` 를 버리고 그 회차만 되돌린다. 화면도 그때는 묻지 않는다.
+        if (scope == EventScope.FOLLOWING && !(RecurrenceScope.alarmSupported(ServerWarmup.serverVersion) &&
+                _plan.value?.takeIf { it.eventId == eventId }?.recurring == true)) return
         if (_confirmBusyId.value == eventId) return
         _confirmBusyId.value = eventId
         viewModelScope.launch {
-            when (val result = repository.clearUserAlarm(eventId)) {
+            when (val result = repository.clearUserAlarm(eventId, scope)) {
                 is EventRepository.Result.Success -> {
                     if (_nav.value.current == AppRoute.AlarmDecision(eventId)) {
                         ++planLoadGeneration
                         _plan.value = result.data
                     }
-                    notify("추천 시각으로 되돌렸어요")
-                    refresh() // 기기 알람을 새 시각으로 다시 건다
+                    notify(
+                        if (scope == EventScope.FOLLOWING) "이후 반복 일정까지 추천 시각으로 되돌렸어요"
+                        else "추천 시각으로 되돌렸어요",
+                    )
+                    refresh() // 기기 알람을 새 시각으로 다시 건다. 이후 회차의 바뀐 시각도 목록에 보인다
                 }
-                is EventRepository.Result.Failure -> notify(result.message)
+                is EventRepository.Result.Failure -> {
+                    // 이 회차의 알람을 계산할 수 없게 됐으면(409 `alarm_unavailable`) 지금 상태를 다시 받는다.
+                    if (result.errorCode == "alarm_unavailable" &&
+                        _nav.value.current == AppRoute.AlarmDecision(eventId)) loadPlan(eventId)
+                    notify(result.message)
+                }
             }
             _confirmBusyId.value = null
         }
@@ -2989,6 +3007,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun openRoutineEditor() {
         navigation.update { it.push(AppRoute.RoutineEditor) }
         _routine.value = RoutineEditorState(loading = true)
+        checkRoutineWeekdays()
         loadBlocks(eventId = null)
     }
 
@@ -3003,7 +3022,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             nav.copy(stack = base + AppRoute.RoutineEditor, forward = true)
         }
         _routine.value = RoutineEditorState(loading = true)
+        checkRoutineWeekdays()
         loadBlocks(eventId = null)
+    }
+
+    // Partly AI-generated (Claude)
+    /**
+     * 서버가 블록 요일을 받는지 정한다(0.23.0, [RoutineWeekdays.supported]). 0.22.0 서버는 모르는 `weekdays` 를 버리고 200 을
+     * 주므로, 확인하지 못하면 요일 칸을 그리지 않는다. 버전을 아직 모르면 `/api/health` 를 한 번 부른 뒤 다시 정한다.
+     */
+    private fun checkRoutineWeekdays() {
+        _routine.update { it.copy(weekdaysSupported = RoutineWeekdays.supported(ServerWarmup.serverVersion)) }
+        if (ServerWarmup.serverVersion != null) return
+        viewModelScope.launch {
+            ServerWarmup.ensureAwake()
+            _routine.update { it.copy(weekdaysSupported = RoutineWeekdays.supported(ServerWarmup.serverVersion)) }
+        }
     }
 
     /**
@@ -3185,6 +3219,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     dropCost = block.dropCost,
                     parallelizable = block.parallelizable,
                     includedByDefault = block.includedByDefault,
+                    weekdays = block.weekdays,
                 ),
             )
         }
@@ -3211,6 +3246,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun onDraftParallel(v: Boolean) = editDraft { it.copy(parallelizable = v) }
 
     fun onDraftIncluded(v: Boolean) = editDraft { it.copy(includedByDefault = v) }
+
+    /** 기본으로 넣는 요일(칩 · 매일/평일/주말). 저장할 때 다른 칸과 함께 보낸다. (Partly AI-generated (Claude)) */
+    fun onDraftWeekdays(days: Set<Int>) = editDraft { it.copy(weekdays = days) }
 
     /**
      * 블록을 저장한다.

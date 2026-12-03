@@ -3,6 +3,8 @@ package com.swpp.wakeup.ui.alarm
 import androidx.lifecycle.ViewModel
 import com.swpp.wakeup.data.repository.AlarmDecisionRepository
 import com.swpp.wakeup.data.repository.EventRepository.Result
+import com.swpp.wakeup.data.repository.EventScope
+import com.swpp.wakeup.data.repository.RecurrenceScope
 import com.swpp.wakeup.domain.model.AlarmPlanView
 import com.swpp.wakeup.domain.model.AlarmTimeChoice
 import com.swpp.wakeup.domain.model.UserAlarmRule
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 
@@ -44,6 +47,8 @@ class AlarmDecisionViewModel(
     private var planJob: Job? = null
     private var planError: String? = null
     private var optionError: String? = null
+    /** 저장이 실패해 새로 읽는 동안에도 남길 서버 문구(그사이 일정 시각이 바뀜 등). [다시 시도] · 저장 · 닫기에서 지운다 */
+    private var saveNote: String? = null
     private var planLoading = false
     private var optionLoading = false
     private var planFresh = false
@@ -58,6 +63,7 @@ class AlarmDecisionViewModel(
         planJob?.cancel()
         planError = null
         optionError = null
+        saveNote = null
         // Set both-query intent before launching either one; an immediate options
         // response must not briefly advertise a ready cached plan.
         planLoading = true
@@ -140,7 +146,7 @@ class AlarmDecisionViewModel(
     private fun publishReadState() {
         _state.update { it.copy(
             loading = planLoading || optionLoading,
-            error = optionError ?: planError,
+            error = optionError ?: planError ?: saveNote,
             canWrite = writeReady(it.saving),
         ) }
     }
@@ -158,6 +164,7 @@ class AlarmDecisionViewModel(
         planJob?.cancel()
         planError = null
         optionError = null
+        saveNote = null
         planLoading = false
         optionLoading = false
         planFresh = false
@@ -171,6 +178,7 @@ class AlarmDecisionViewModel(
             open(eventId)
             return
         }
+        saveNote = null
         startRead(eventId)
     }
 
@@ -196,21 +204,30 @@ class AlarmDecisionViewModel(
         }
     }
 
-    fun choose(eventId: Long, key: String) {
+    // Partly AI-generated (Claude)
+    /** 빠르게 고르기 칸으로 저장한다. [scope] 가 [EventScope.FOLLOWING] 이면 이후 반복 일정도 같은 칸이다(알파 피드백 12-01) */
+    fun choose(eventId: Long, key: String, scope: EventScope? = null) {
         val current = _state.value
         if (closed || current.eventId != eventId || current.loading || current.saving || !planFresh || !optionsFresh) return
+        if (!scopeAllowed(scope, current.plan?.takeIf { it.eventId == eventId })) return
         val selected = current.options?.option(key) ?: return
         val label = AlarmTimeChoice.minutesOfDay(selected.alarmAt, selected.meridiem)
             ?.let(AlarmTimeChoice::clockLabel)
-        save(eventId, label?.let { "$it 알람으로 바꿨어요" } ?: "알람 시각을 바꿨어요") {
-            repository.choose(eventId, selected.tau)
+        val done = label?.let { "$it 알람으로 바꿨어요" } ?: "알람 시각을 바꿨어요"
+        save(eventId, if (scope == EventScope.FOLLOWING) "$done. $FOLLOWING_PRESET_DONE" else done) {
+            repository.choose(eventId, selected.tau, scope)
         }
     }
 
-    fun custom(eventId: Long, minutesOfDay: Int) {
+    /**
+     * 휠로 고른 시각으로 저장한다. [scope] 가 [EventScope.FOLLOWING] 이면 이후 반복 일정도 일정 시작 같은 분 전에 울린다.
+     * 그때는 스낵바 [되돌리기] 를 두지 않는다 — 되돌리기는 이 회차 하나만 예전 시각으로 돌려놓기 때문이다.
+     */
+    fun custom(eventId: Long, minutesOfDay: Int, scope: EventScope? = null) {
         val current = _state.value
         if (closed || current.eventId != eventId || current.loading || current.saving || !planFresh || !optionsFresh || !UserAlarmRule.supported(serverVersion())) return
         val plan = current.plan?.takeIf { it.eventId == eventId } ?: return
+        if (!scopeAllowed(scope, plan)) return
         val start = plan.startAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone) } ?: return
         if (UserAlarmRule.isAfterStart(minutesOfDay, start.hour * 60 + start.minute)) {
             notify(UserAlarmRule.AFTER_START_NOTE, null)
@@ -218,16 +235,32 @@ class AlarmDecisionViewModel(
         }
         val at = UserAlarmRule.alarmDateTime(minutesOfDay, start)
         val label = AlarmTimeChoice.clockLabel(minutesOfDay)
-        save(eventId, "$label 알람으로 바꿨어요", plan.alarmAtMillis?.let { HomeViewModel.AlarmUndo(eventId, it) }) {
-            repository.custom(eventId, UserAlarmRule.wire(at))
+        val following = scope == EventScope.FOLLOWING
+        val done = if (following) {
+            "$label 알람으로 바꿨어요. ${followingLeadDone(Duration.between(at, start).toMinutes().toInt())}"
+        } else "$label 알람으로 바꿨어요"
+        val undo = plan.alarmAtMillis?.takeIf { !following }?.let { HomeViewModel.AlarmUndo(eventId, it) }
+        save(eventId, done, undo) {
+            repository.custom(eventId, UserAlarmRule.wire(at), scope)
         }
     }
 
-    fun revert(eventId: Long) {
+    /** 기본 추천으로 되돌린다. [scope] 가 [EventScope.FOLLOWING] 이면 이후 반복 일정도 되돌린다 */
+    fun revert(eventId: Long, scope: EventScope? = null) {
         val current = _state.value
         if (closed || current.eventId != eventId || current.loading || current.saving || !planFresh || !optionsFresh || !UserAlarmRule.supported(serverVersion())) return
-        save(eventId, "추천 시각으로 되돌렸어요") { repository.revert(eventId) }
+        if (!scopeAllowed(scope, current.plan?.takeIf { it.eventId == eventId })) return
+        save(eventId, if (scope == EventScope.FOLLOWING) FOLLOWING_REVERT_DONE else "추천 시각으로 되돌렸어요") {
+            repository.revert(eventId, scope)
+        }
     }
+
+    /**
+     * "이후 일정 모두" 는 알람 범위를 받는 서버(0.23.0)의 반복 회차에서만 보낸다. 시트도 그때만 묻는다. 그 밖에서 오면
+     * 저장하지 않는다 — 낮은 서버는 `scope` 를 버리고 그 회차만 바꾸면서 성공을 돌려준다.
+     */
+    private fun scopeAllowed(scope: EventScope?, plan: AlarmPlanView?): Boolean =
+        scope != EventScope.FOLLOWING || (RecurrenceScope.alarmSupported(serverVersion()) && plan?.recurring == true)
 
     private fun save(
         eventId: Long,
@@ -245,6 +278,7 @@ class AlarmDecisionViewModel(
         planJob?.cancel()
         planLoading = false
         optionLoading = false
+        saveNote = null
         _state.update { it.copy(saving = true, loading = false, error = null, canWrite = false) }
         scope.launch {
             val result = request()
@@ -282,11 +316,21 @@ class AlarmDecisionViewModel(
             if (error == null) {
                 dismiss()
                 notify(done, undo)
+            } else if (result is Result.Failure && staleAfterSave(result)) {
+                // 그사이 일정 시각이 바뀌었거나 이 회차의 알람을 계산할 수 없게 됐다. 서버 문구는 남기고 새 값을 받는다 —
+                // 옛 시작 시각으로 다시 고르면 같은 오류가 난다.
+                saveNote = error
+                _state.update { it.copy(saving = false) }
+                startRead(eventId)
             } else {
                 _state.update { it.copy(saving = false, error = error, canWrite = writeReady(saving = false)) }
             }
         }
     }
+
+    /** 409 `alarm_unavailable` · 400 `alarm_at`(이후 일정 모두를 맞추는 동안 일정 시각이 바뀜): 가진 계획이 낡았다 */
+    private fun staleAfterSave(failure: Result.Failure): Boolean =
+        failure.errorCode == "alarm_unavailable" || failure.fields.containsKey("alarm_at")
 
     fun close() {
         closed = true
@@ -296,4 +340,13 @@ class AlarmDecisionViewModel(
     }
 
     override fun onCleared() = close()
+
+    private companion object {
+        const val FOLLOWING_PRESET_DONE = "이후 반복 일정도 같은 단계로 맞췄어요"
+        const val FOLLOWING_REVERT_DONE = "이후 반복 일정까지 추천 시각으로 되돌렸어요"
+
+        /** "이후 반복 일정도 시작 1시간 30분 전에 울려요" */
+        fun followingLeadDone(leadMinutes: Int): String =
+            "이후 반복 일정도 시작 ${AlarmTimeChoice.minutesLabel(leadMinutes)} 전에 울려요"
+    }
 }

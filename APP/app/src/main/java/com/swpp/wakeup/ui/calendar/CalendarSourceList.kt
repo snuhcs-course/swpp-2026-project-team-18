@@ -180,7 +180,7 @@ private fun CheckMark(on: Boolean) {
             .background(if (on) JitColor.Accent else JitColor.Surface2),
         contentAlignment = Alignment.Center,
     ) {
-        if (on) Text("✓", color = JitColor.Bg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        if (on) com.swpp.wakeup.ui.common.JitCheck(JitColor.Bg, size = 12.dp)
     }
 }
 
