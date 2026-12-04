@@ -24,7 +24,7 @@ used to measure the beta.
 | Snapshot | `main` at [`8744879`](https://github.com/snuhcs-course/swpp-2026-project-team-18/commit/8744879) (2026-12-03, 23:53): the app and server code of [`fc9021e`](https://github.com/snuhcs-course/swpp-2026-project-team-18/commit/fc9021e) plus two CI fixes. Only this README differs from `main` |
 | Version | App **0.19.0** (`versionCode` 20) · server **0.23.0** (`APP_VERSION`). The shared server reports 0.23.0 ([`/api/health`](https://justintime-api.onrender.com/api/health), checked 2026-12-03) |
 | Server | `https://justintime-api.onrender.com` |
-| Demo video | To be recorded on a phone with app 0.19.0 against server 0.23.0, following the [scenes below](#demo-scenario) |
+| Demo video | [`demo-video/iteration5_demo.mp4`](demo-video/iteration5_demo.mp4) (2 min 10 s, recorded 2026-12-04 on an emulator against a local server; see [below](#demo-video)) |
 | Testing | UAT cycle 2 (11-23), alpha (11-30) and the beta plan (12-07 – 12-11) are in the Wiki's [Testing Documentation, Iteration 5](https://github.com/snuhcs-course/swpp-2026-project-team-18/wiki/team18%E2%80%90iter5%E2%80%90testing) |
 
 Everything needed to run the demo is on this page. The full project README (architecture, API,
@@ -34,11 +34,34 @@ earlier demos are on
 [`iteration-1-demo`](https://github.com/snuhcs-course/swpp-2026-project-team-18/tree/iteration-1-demo) …
 [`iteration-4-demo`](https://github.com/snuhcs-course/swpp-2026-project-team-18/tree/iteration-4-demo).
 
-**Contents:** [Demo scenario](#demo-scenario) · [What the demo shows](#what-the-demo-shows) ·
+**Contents:** [Demo video](#demo-video) · [Demo scenario](#demo-scenario) · [What the demo shows](#what-the-demo-shows) ·
 [Major progress in Iteration 5](#major-progress-in-iteration-5) ·
 [Alpha test: issue → change → result](#alpha-test-issue--change--result) ·
 [Tech stack and environment](#tech-stack-and-environment) · [How to run](#how-to-run) ·
 [Known limitations and todos](#known-limitations-and-todos) · [Verification](#verification)
+
+---
+
+## Demo video
+
+[`demo-video/iteration5_demo.mp4`](demo-video/iteration5_demo.mp4) — 2 min 10 s, no sound, sped up
+3.5–25× per section. Recorded on 2026-12-04 by driving an Android 17 (API 37) emulator with the app of
+this snapshot (0.19.0).
+
+**It runs against a local server, not the shared one**, because signing in needs a password and the
+shared server is the one the ONE store build uses. The server code is the same 0.23.0, the routes are
+real Kakao lookups, and the report's numbers and AI summary are computed by that server from five
+seeded arrivals of the week. A test account's name and email are blurred where they appear.
+
+Scenes, in order: sign-up with home and a 30-minute prep time · an event at 광화문역 with all 13
+transit routes and "더 보기" · the alarm card and "왜 오전 8:06인가요?" · a weekly event's alarm time
+changed for it and the later events · a routine item set to 평일 · the alarm ringing over the lock
+screen with "5분 뒤 다시" and "끄기" · the weekly report (정시 4/5, the AI summary, 90% expected against
+80% actual).
+
+The "지금 나가도 늦어요" alarm is not in the video: it fires about 40 minutes after the wake-up alarm
+and the app refuses an alarm that is already too late, so it cannot be staged in a short recording.
+It was checked on a Galaxy S23 on 2026-12-04 instead.
 
 ---
 
@@ -147,7 +170,7 @@ Severity 1 (severe) … 4 (minor).
 | The tester's usual route was not among the candidates (2) | No cap on transit routes; extra ones under "더 보기", never the default | ✅ built |
 | Changing a repeating event's alarm time changed only that day (2) | "이 일정만 / 이후 일정 모두" (`scope`) | ✅ built |
 | Three large buttons at the bottom cover the alarm screen (2) | Four tiles, no pinned bottom buttons | ✅ built |
-| The app is about waking up, not about leaving (2) | The "지금 나가도 늦어요" alarm at `last_depart_at` | ✅ built; on an emulator (12-04) it rang with the screen off and logged only `late_fired`. With a real plan on a phone ⏳ |
+| The app is about waking up, not about leaving (2) | The "지금 나가도 늦어요" alarm at `last_depart_at` | ✅ built; on an emulator (12-04) it rang with the screen off and logged only `late_fired`, and on a Galaxy S23 (12-04) the alarm rang ✅ |
 | Routine items that aren't daily must be unchecked every time (3) | Weekdays per routine item | ✅ built |
 | The big time on the ringing screen isn't the alarm time (3) | Shows the time it rang | ✅ built |
 | The calendar-link check mark looks broken (4) | A drawn check | ✅ built |
@@ -317,13 +340,11 @@ Logs contain locations; don't share them.
   returning to the previous step (UAT cycle 2); the predictive-back preview is not built
 - ONE store still has 0.17.1 (versionCode 19); 0.19.0 (20) has to be uploaded and installed on every
   beta phone
-- The demo video for this snapshot is not recorded yet
 - Kakao and Google sign-in work only on an APK signed with a key registered in their consoles (the
   team release key is); on a build signed with another key, use email sign-up
 
 **Not checked yet on a phone** — starting the trip record after "끄기" with location set to "while
-using the app", the late alarm with a real plan (checked on an emulator), and the UAT fixes for
-steps 26 and 39.
+using the app", and the UAT fixes for steps 26 and 39.
 
 **Limits of the alpha fixes** — the late alarm rings separately only when the last departure is at
 least 1 minute after the wake-up alarm, otherwise the wake-up alarm adds "지금 나가도 늦을 수 있어요";
