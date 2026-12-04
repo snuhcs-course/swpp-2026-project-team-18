@@ -132,7 +132,7 @@ class PublicSetupTest {
                 device.pressBack() // 내 정보 → 홈 탭
             }
             step("05_add_event_and_route") {
-                click(By.res("add_event"))
+                click(By.res("home_add_event"))
                 input("event_title", config.getString("event_title"), "add_event_scroll")
                 click(By.res("arrival_date_other"), "add_event_scroll")
                 val date = LocalDate.parse(config.getString("event_date"))
@@ -154,7 +154,10 @@ class PublicSetupTest {
                 click(By.res("place_search"), "add_event_scroll")
                 val destination = config.getString("destination_query")
                 click(By.res("place_result_$destination"), "add_event_scroll", 90_000)
-                find(By.text(destination).clazz("android.widget.TextView"), "add_event_scroll")
+                // 고른 장소는 검색창 아래 칩(destination_chip_selected)으로 보인다. 칩은 글자를 합친 한 노드일 수 있다.
+                assertTrue("고른 장소 칩이 $destination 가 아님", ui.withNode(By.res("destination_chip_selected"), "add_event_scroll") {
+                    it.text == destination || it.findObject(By.text(destination)) != null
+                })
                 click(By.res("route_field"), "add_event_scroll")
                 click(By.text("도보"), "route_scroll", 90_000)
                 click(By.res("route_${config.getString("route_key")}"), "route_scroll", 90_000)
@@ -271,14 +274,17 @@ class PublicSetupTest {
     // AI-generated (Claude)
     /**
      * 준비 시간 카드를 눌러 휠(iter4 ⑮-a, 시간 · 분 두 열)에서 [minutes] 를 고르고 확인한다.
-     * 값이 없을 때 휠은 0시간 5분에서 열리고 한 번 굴리기 전엔 [확인] 이 꺼져 있다 — 5분은 고를 수 없다.
+     * 값이 없을 때 휠은 0시간 5분에서 열리고 한 번 굴리기 전엔 [확인] 이 꺼져 있다. 그래서 목표가 그 값(5분)이면
+     * 분 휠을 6분으로 한 칸 굴렸다가 5분으로 되돌려 [확인] 을 켠 뒤 누른다. 다른 값은 바로 굴려 고른다.
      */
     private fun pickDuration(minutes: Int) {
         click(By.res("prep_value"))
         find(By.res("wheel_prep_hour"))
         capture("03_duration_picker")
+        val minuteValues = (0..59).map { "${it}분" }
+        if (minutes == 5) ui.wheelTo("wheel_prep_minute", "6분", minuteValues, loop = false)
         ui.wheelTo("wheel_prep_hour", "${minutes / 60}시간", (0..4).map { "${it}시간" }, loop = false)
-        ui.wheelTo("wheel_prep_minute", "${minutes % 60}분", (0..59).map { "${it}분" }, loop = false)
+        ui.wheelTo("wheel_prep_minute", "${minutes % 60}분", minuteValues, loop = false)
         find(By.res("wheel_readout").desc(durationText(minutes)))
         click(By.res("wheel_confirm"))
     }
