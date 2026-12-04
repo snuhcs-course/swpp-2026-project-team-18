@@ -21,10 +21,10 @@ used to measure the beta.
 | | |
 | --- | --- |
 | Iteration | 5 · from 2026-11-21 (Alpha and beta testing) |
-| Snapshot | `main` at [`fc9021e`](https://github.com/snuhcs-course/swpp-2026-project-team-18/commit/fc9021e) (2026-12-03, 22:15). Only this README differs from `main` |
+| Snapshot | `main` at [`8744879`](https://github.com/snuhcs-course/swpp-2026-project-team-18/commit/8744879) (2026-12-03, 23:53): the app and server code of [`fc9021e`](https://github.com/snuhcs-course/swpp-2026-project-team-18/commit/fc9021e) plus two CI fixes. Only this README differs from `main` |
 | Version | App **0.19.0** (`versionCode` 20) · server **0.23.0** (`APP_VERSION`). The shared server reports 0.23.0 ([`/api/health`](https://justintime-api.onrender.com/api/health), checked 2026-12-03) |
 | Server | `https://justintime-api.onrender.com` |
-| Demo video | Not recorded yet; the demo is shown live at the TA meeting ([scenes below](#demo-scenario)) |
+| Demo video | To be recorded on a phone with app 0.19.0 against server 0.23.0, following the [scenes below](#demo-scenario) |
 | Testing | UAT cycle 2 (11-23), alpha (11-30) and the beta plan (12-07 – 12-11) are in the Wiki's [Testing Documentation, Iteration 5](https://github.com/snuhcs-course/swpp-2026-project-team-18/wiki/team18%E2%80%90iter5%E2%80%90testing) |
 
 Everything needed to run the demo is on this page. The full project README (architecture, API,
@@ -94,7 +94,7 @@ actually live.
 ## Major progress in Iteration 5
 
 Compared with [`iteration-4-demo`](https://github.com/snuhcs-course/swpp-2026-project-team-18/tree/iteration-4-demo)
-(`main` `9496202`, 2026-11-19): 84 commits without merges up to `fc9021e`. Sooyeon Kim is the PM,
+(`main` `9496202`, 2026-11-19): 84 commits without merges up to `fc9021e`, plus two CI fixes up to `8744879`. Sooyeon Kim is the PM,
 Jinho Kim did the app and Junha Park the server (roles rotate each iteration). The working notes are
 in [`docs/iter5/`](docs/iter5/).
 
@@ -143,18 +143,18 @@ Severity 1 (severe) … 4 (minor).
 
 | Issue (severity) | Change | Result in this snapshot |
 | --- | --- | --- |
-| The alarm didn't show on the lock screen until the full-screen setting was turned on (2) | Sound from a foreground service; the permission asked at setup with a Home banner | ✅ built; on an emulator a real alarm rang with the permission blocked and the screen off. On a phone with a PIN lock ⏳ |
+| The alarm didn't show on the lock screen until the full-screen setting was turned on (2) | Sound from a foreground service; the permission asked at setup with a Home banner | ✅ built; on an emulator a real alarm rang with the permission blocked and the screen off. On a phone with a PIN lock (12-04) "끄기" and "5분 뒤 다시" worked without the PIN ✅ |
 | The tester's usual route was not among the candidates (2) | No cap on transit routes; extra ones under "더 보기", never the default | ✅ built |
 | Changing a repeating event's alarm time changed only that day (2) | "이 일정만 / 이후 일정 모두" (`scope`) | ✅ built |
 | Three large buttons at the bottom cover the alarm screen (2) | Four tiles, no pinned bottom buttons | ✅ built |
-| The app is about waking up, not about leaving (2) | The "지금 나가도 늦어요" alarm at `last_depart_at` | ✅ built; with a real plan on a phone ⏳ |
+| The app is about waking up, not about leaving (2) | The "지금 나가도 늦어요" alarm at `last_depart_at` | ✅ built; on an emulator (12-04) it rang with the screen off and logged only `late_fired`. With a real plan on a phone ⏳ |
 | Routine items that aren't daily must be unchecked every time (3) | Weekdays per routine item | ✅ built |
 | The big time on the ringing screen isn't the alarm time (3) | Shows the time it rang | ✅ built |
 | The calendar-link check mark looks broken (4) | A drawn check | ✅ built |
 | The "왜 오전 ○:○○인가요?" boxes move with longer text (4) | Fixed box size, content ≤ 600 dp | ✅ built |
-| Kakao login failed (setup) | Not investigated | Open |
-| A "매일" (every day) repeat option (4) | Routine items got 매일 · 평일 · 주말; events not yet | Open |
-| Travel time doesn't reflect morning traffic | Not changed | Open |
+| Kakao login failed (setup) | The APK was built with a signing key not registered in the Kakao console; a build by a teammate whose key is registered signs in | ✅ resolved (12-03) |
+| A "매일" (every day) repeat option (4) | Not added for events: selecting all seven weekday chips already repeats every day, and other alarm apps have no such shortcut either. Routine items got 매일 · 평일 · 주말 | Won't do (team, 12-03) |
+| Travel time doesn't reflect morning traffic | Already covered: the route lookup's minutes are multiplied by a learned time-of-day factor per hour and day type (`planning/estimators.py`). It starts at 1.0 and moves with recorded trips | ✅ resolved (12-03); the beta measures the gap |
 | Alarms without a route, by clock time | Out of scope | Won't do |
 
 ---
@@ -317,20 +317,21 @@ Logs contain locations; don't share them.
   returning to the previous step (UAT cycle 2); the predictive-back preview is not built
 - ONE store still has 0.17.1 (versionCode 19); 0.19.0 (20) has to be uploaded and installed on every
   beta phone
-- Alpha issues left open: Kakao login (A-10), a "매일" option for event repeats (A-11), morning
-  traffic in travel times (A-12)
-- CI on `fc9021e` is red in two jobs: the app–server contract check fails 2 of 139 checks (its
-  script no longer reads the scope names and request names from the app code), and one
-  device test, `RoutineWeekdayChipsTest.dayChipsKeep48DpTargetsAndSelectedState`, fails on the CI
-  emulator (`block_day_0` not displayed). Backend pytest and the app unit tests pass
+- The demo video for this snapshot is not recorded yet
+- Kakao and Google sign-in work only on an APK signed with a key registered in their consoles (the
+  team release key is); on a build signed with another key, use email sign-up
 
-**Not checked yet on a phone** — the notification buttons under a PIN lock, starting the trip record
-after "끄기" with location set to "while using the app", the late alarm with a real plan, and the UAT
-fixes for steps 26 and 39.
+**Not checked yet on a phone** — starting the trip record after "끄기" with location set to "while
+using the app", the late alarm with a real plan (checked on an emulator), and the UAT fixes for
+steps 26 and 39.
 
-**Limits of the alpha fixes** — the late alarm only sees departures recorded on this phone, so with
+**Limits of the alpha fixes** — the late alarm rings separately only when the last departure is at
+least 1 minute after the wake-up alarm, otherwise the wake-up alarm adds "지금 나가도 늦을 수 있어요";
+it only sees departures recorded on this phone, so with
 location off it can ring after the user has left; routine weekdays don't yet change the GPS-learned
-prep time, which pools all mornings.
+prep time, which pools all mornings; travel times follow morning traffic only after the learned
+time-of-day factor has recorded trips, so a new user's first mornings use the route lookup's minutes.
+A "매일" shortcut for event repeats (A-11) and clock-time alarms without a route (A-13) are not planned.
 
 **Next** — the beta (12-07 – 12-11) on the ONE store build with server telemetry, then
 `telemetry_daily` and `beta_summary` on 12-12 – 12-13 before the request log is purged.
@@ -351,7 +352,8 @@ cd APP     && ./gradlew connectedDebugAndroidTest   # device tests on a running 
 | Backend pytest on `fc9021e` (2026-12-03) | 3,086 passed in 100 s; line coverage 96.1% (computation 95.6%, API 96.4%) |
 | App JVM tests, lint (app 0.19.0, 2026-12-02) | 1,945 passed, lint 0 errors |
 | App device tests without a server (2026-12-02, local emulator) | 134 run, 0 failed (1 skipped), including `AlarmRingDeviceTest` (a real `AlarmManager` alarm with the full-screen permission blocked and the screen off) |
-| CI [run on `fc9021e`](https://github.com/snuhcs-course/swpp-2026-project-team-18/actions/runs/47113886818) | Backend pytest ✅ · app unit tests and build ✅ · contract check ❌ (2 checks) · device tests ❌ (1 test); see [Known limitations](#known-limitations-and-todos) |
+| CI [run on `8744879`](https://github.com/snuhcs-course/swpp-2026-project-team-18/actions/runs/47131942740) (2026-12-03) | All four jobs ✅: backend pytest · app unit tests and build · app–server contract check · device tests on the CI emulator |
+| Late-alarm and lock-screen checks (2026-12-04, local emulator) | `AlarmRingDeviceTest` 3 / 3 and the 55 JVM tests for the late alarm passed |
 
 Coverage by layer, the UAT, alpha and beta results are in the Wiki's
 [Testing Documentation, Iteration 5](https://github.com/snuhcs-course/swpp-2026-project-team-18/wiki/team18%E2%80%90iter5%E2%80%90testing).
