@@ -36,4 +36,20 @@ internal object OnboardingQueue {
             if (askPrep) add(AppRoute.PrepOnboarding)
             if (askHome) add(AppRoute.HomeSetup)
         }
+
+    // Partly AI-generated (Claude) — UAT 2차 "온보딩 뒤로가기"
+    /**
+     * [current] 바로 앞에 보여 준 온보딩 화면. 없으면 null.
+     *
+     * 뒤로 가기가 **답한 화면을 되짚게** 하려고 쓴다. 온보딩 화면은 한 번에 모두 스택에 들어가 있고
+     * 답할 때마다 한 장씩 닫히므로, 스택을 한 칸 빼면 뒤로가 오히려 다음 단계로 나아갔다(마지막
+     * 단계에서는 홈으로 떨어졌다). 앞 단계는 이미 닫혀 스택에 없으니, 되돌아갈 화면을 이 순서에서 찾는다.
+     *
+     * @param steps 이번 온보딩에서 보여 주는 화면들, **보이는 순서**([pushOrder] 의 역순)
+     * @param current 지금 맨 위 화면
+     */
+    fun previousStep(steps: List<AppRoute>, current: AppRoute): AppRoute? {
+        val index = steps.indexOf(current)
+        return if (index > 0) steps[index - 1] else null
+    }
 }

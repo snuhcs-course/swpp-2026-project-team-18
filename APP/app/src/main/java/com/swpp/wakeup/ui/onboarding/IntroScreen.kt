@@ -71,17 +71,25 @@ import kotlinx.coroutines.launch
  *
  * 그림의 숫자(7:40 · 28분 · 90% …)는 Figma 공통 시나리오 그대로인 예시다. 사용자의 값이 아니다.
  *
- * 뒤로 가기는 앞 장으로, 1장에서는 [건너뛰기] 와 같다.
+ * 뒤로 가기는 앞 장으로, 1장에서는 [onBack] 이다 — 기본은 [건너뛰기] 와 같고, 가입 온보딩에서는 앞 단계로 돌아간다.
  */
 @Composable
-internal fun IntroScreen(onFinish: () -> Unit, modifier: Modifier = Modifier) {
+internal fun IntroScreen(
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+    /**
+     * 1장에서의 뒤로. 기본은 [onFinish] 고, 가입 온보딩에서는 앞 단계(캘린더 연동 등)로 돌아간다
+     * (HomeViewModel.introBack) — 안내가 온보딩의 마지막 장이라 예전에는 홈으로 떨어졌다(UAT 2차).
+     */
+    onBack: () -> Unit = onFinish,
+) {
     val pager = rememberPagerState { IntroPages.COUNT }
     val scope = rememberCoroutineScope()
     val page = pager.currentPage
     val last = page == IntroPages.COUNT - 1
 
     BackHandler {
-        if (page > 0) scope.launch { pager.animateScrollToPage(page - 1) } else onFinish()
+        if (page > 0) scope.launch { pager.animateScrollToPage(page - 1) } else onBack()
     }
 
     Column(

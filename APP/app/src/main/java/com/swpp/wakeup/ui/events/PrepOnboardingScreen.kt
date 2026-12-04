@@ -82,6 +82,8 @@ fun PrepOnboardingScreen(
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
     onSplit: (() -> Unit)? = null,
+    /** 왼쪽 위 ‹ . 기본은 [onSkip] 이고, 가입 온보딩에서는 앞 단계로 돌아간다(HomeViewModel.prepOnboardingBack) */
+    onBack: () -> Unit = onSkip,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val enabled = !state.submitting
@@ -99,9 +101,10 @@ fun PrepOnboardingScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(JitSpace.Section),
     ) {
-        // 뒤로 가기는 "나중에 입력" 과 같은 동작이다(설정에서 열었으면 저장 안 하고 닫기).
+        // 뒤로 가기는 기본이 "나중에 입력" 과 같은 동작이다(설정에서 열었으면 저장 안 하고 닫기).
         // 두 경로가 다르게 끝나면 한쪽만 상태를 정리해서, 다음에 열 때 앞서 고른 값이 남는다.
-        ScreenHeader(title = "준비 시간", onBack = onSkip, enabled = enabled)
+        // 가입 온보딩에서 앞 단계(집 주소)가 있으면 [onBack] 이 그 화면으로 돌아간다(UAT 2차).
+        ScreenHeader(title = "준비 시간", onBack = onBack, enabled = enabled)
 
         Column(
             modifier = Modifier

@@ -805,6 +805,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      */
     private var introOnboardingAsked = false
 
+    // Partly AI-generated (Claude) — UAT 2차 "온보딩 뒤로가기"
+    /**
+     * 이번 가입 온보딩에서 보여 주는 화면들, **보이는 순서**. 온보딩 중이 아니면 비어 있다.
+     *
+     * 뒤로 가기가 앞 단계로 돌아가는 근거다([onboardingBack]). 답한 화면은 스택에서 닫히므로
+     * 스택만 보고는 앞 단계를 알 수 없다. [maybeAskOnboarding] 이 채우고, 설정에서 같은 화면을
+     * 직접 열 때 비운다 — 그때의 뒤로가 지난 온보딩의 앞 단계로 가면 안 된다.
+     *
+     * [prepOnboardingAsked] 와 같은 이유로 `init` 위에 둔다.
+     */
+    private val _onboardingSteps = MutableStateFlow<List<AppRoute>>(emptyList())
+    val onboardingSteps: StateFlow<List<AppRoute>> = _onboardingSteps.asStateFlow()
+
     /**
      * 첫 실행 안내 · 홈 코치마크를 이 기기에서 봤는지. 정본은 계정(서버)이고 이것은 오프라인 · 구버전 서버 대비다.
      * 둘을 합치는 규칙은 [GuideSeenRules].
@@ -2237,6 +2250,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** 내 정보 › "처음 안내 다시 보기". 안내 세 장을 다시 열고, 마치면 홈에서 코치마크도 다시 띄운다 */
     fun replayIntro() {
         if (_nav.value.current == AppRoute.Intro) return
+        // 내 정보에서 다시 보기다. 1장에서 뒤로 가면 캘린더 연동이 아니라 안내를 마친다([introBack]).
+        _onboardingSteps.value = emptyList()
         showCoachmarkNext()
         navigation.update { it.push(AppRoute.Intro) }
     }
@@ -2350,6 +2365,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openHomeSetup() {
+        // 설정에서 직접 연 것이다. 지난 온보딩의 앞 단계로 되돌아가면 안 된다([onboardingBack]).
+        _onboardingSteps.value = emptyList()
         primeCurrentLocation()
         navigation.update { it.push(AppRoute.HomeSetup) }
     }
@@ -3915,6 +3932,58 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         navigation.close(match)
     }
 
+    // Partly AI-generated (Claude) — UAT 2차 "온보딩 뒤로가기"
+    /**
+     * 가입 온보딩의 앞 단계로 돌아간다. 돌아갈 단계가 없으면(첫 단계 · 온보딩이 아님) 아무것도 하지 않고 false.
+     *
+     * 온보딩 화면은 [maybeAskOnboarding] 이 한 번에 모두 쌓고 답할 때마다 한 장씩 닫는다. 그래서 한 칸 닫기는
+     * 다음 단계로 나아가고, 마지막 단계에서는 홈으로 떨어졌다(UAT 2차). 앞 단계는 이미 닫혀 스택에 없으니
+     * 다시 쌓아 보여 준다 — 그 화면에서 뒤로 가면 한 칸 닫기가 다시 지금 화면으로 돌아온다.
+     *
+     * 되돌아간 화면은 온보딩으로 처음 열 때와 같은 상태로 다시 그린다([maybeAskOnboarding] 과 같은 초기화).
+     */
+    fun onboardingBack(): Boolean {
+        val previous = OnboardingQueue.previousStep(_onboardingSteps.value, _nav.value.current) ?: return false
+        when (previous) {
+            AppRoute.HomeSetup -> {
+                _homeSetup.value = HomeSetupState(onboarding = true)
+                primeCurrentLocation()
+            }
+
+            AppRoute.PrepOnboarding -> _prepOnboarding.value = PrepOnboardingState()
+
+            AppRoute.CalendarLink -> {
+                _calendarOnboarding.value = CalendarOnboardingState(selected = calendarLinkStore.linkedIds())
+                loadCalendarSources()
+            }
+
+            else -> Unit
+        }
+        // forward = false 로 밀어 넣어 전환이 되돌아오는 방향으로 그려진다(NavState.push 는 앞으로 간다).
+        navigation.update { it.copy(stack = it.stack + previous, forward = false) }
+        return true
+    }
+
+    /** 준비 시간 화면의 ‹ · 시스템 뒤로. 앞 단계가 있으면 거기로, 없으면 예전처럼 "나중에 입력" 이다 */
+    fun prepOnboardingBack() {
+        if (!onboardingBack()) skipPrepOnboarding()
+    }
+
+    /** 캘린더 연동 화면의 ‹ · 시스템 뒤로. 앞 단계가 없으면 예전처럼 "나중에" 다 */
+    fun calendarOnboardingBack() {
+        if (!onboardingBack()) skipCalendarOnboarding()
+    }
+
+    /** 첫 실행 안내 1장에서의 뒤로. 앞 단계가 없으면(내 정보에서 다시 보기) 예전처럼 안내를 마친다 */
+    fun introBack() {
+        if (!onboardingBack()) finishIntro()
+    }
+
+    /** 집 주소 화면의 ‹ · 시스템 뒤로. 온보딩 첫 단계라 보통 앞 단계가 없고, 그때는 예전처럼 한 칸 닫는다 */
+    fun homeSetupBack() {
+        if (!onboardingBack()) goBack()
+    }
+
     fun goBack() {
         // 스택이 깊으면 하나 빼고, 홈이 아닌 탭의 첫 화면이면 홈 탭으로 간다(iter4 H2-2).
         val before = _nav.value
@@ -5388,6 +5457,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * 사용자가 고치겠다고 들어온 것이라 막을 이유가 없다.
      */
     fun openPrepOnboarding() {
+        // 설정에서 직접 연 것이다([openHomeSetup] 과 같은 이유로 비운다).
+        _onboardingSteps.value = emptyList()
         _prepOnboarding.value = PrepOnboardingState(
             minutes = _state.value.onboardingPrepMin?.toString().orEmpty(),
             fromSettings = true,
@@ -5499,6 +5570,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             // 좌표 선점도 여기서 따로 해야 온보딩 검색에 거리가 붙는다.
             primeCurrentLocation()
         }
+        // 뒤로 가기가 되짚을 순서. 스택과 달리 답한 화면도 남는다([onboardingBack]).
+        _onboardingSteps.value = pending.reversed()
         navigation.update { it.copy(stack = it.stack + pending, forward = true) }
     }
 

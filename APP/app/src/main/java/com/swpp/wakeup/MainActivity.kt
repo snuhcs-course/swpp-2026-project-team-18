@@ -373,6 +373,8 @@ private fun MainHost(
     val importState by viewModel.calendarImport.collectAsStateWithLifecycle()
     val calendarLinkState by viewModel.calendarLink.collectAsStateWithLifecycle()
     val calendarOnboardingState by viewModel.calendarOnboarding.collectAsStateWithLifecycle()
+    // 이번 가입 온보딩의 화면 순서. 뒤로 가기가 앞 단계로 돌아갈 때 쓴다(systemBack 아래).
+    val onboardingSteps by viewModel.onboardingSteps.collectAsStateWithLifecycle()
     val reportState by viewModel.report.collectAsStateWithLifecycle()
     val morningSession by viewModel.morning.collectAsStateWithLifecycle()
     val trackingEventId by viewModel.trackingEventId.collectAsStateWithLifecycle()
@@ -504,6 +506,9 @@ private fun MainHost(
     // 홈이 아닌 탭의 첫 화면에서 뒤로 가면 홈 탭으로 간다(iter4 H2-2, NavState.back).
     // 시스템 뒤로는 화면의 ‹ 와 같은 일을 한다(fix/iter4-he-bugs 이식, 11-19). 저장을 기다리는 동안에는 받되 움직이지
     // 않고, 캘린더 연동 · 준비 시간은 "나중에" 와 같게, 지도는 정리하고 닫는다. 판단은 ui/home/SystemBack.kt.
+    // 가입 온보딩에서 되돌아갈 앞 단계가 있는가(UAT 2차 "온보딩 뒤로가기"). 답한 화면은 스택에서 닫히므로
+    // 스택이 아니라 ViewModel 이 들고 있는 온보딩 순서에서 찾는다.
+    val onboardingBack = com.swpp.wakeup.ui.home.OnboardingQueue.previousStep(onboardingSteps, nav.current) != null
     val systemBack = com.swpp.wakeup.ui.home.systemBackOf(
         nav = nav,
         waiting = com.swpp.wakeup.ui.home.waitingOn(
@@ -516,12 +521,15 @@ private fun MainHost(
         ),
         blockDraftOpen = draftOpen,
         routePreviewOpen = routePreviewOpen,
+        onboardingBack = onboardingBack,
     )
     BackHandler(enabled = systemBack != com.swpp.wakeup.ui.home.SystemBack.SYSTEM) {
         when (systemBack) {
             com.swpp.wakeup.ui.home.SystemBack.STAY -> Unit
             com.swpp.wakeup.ui.home.SystemBack.CLOSE_BLOCK_DRAFT -> viewModel.dismissBlockDraft()
             com.swpp.wakeup.ui.home.SystemBack.CLOSE_ROUTE_PREVIEW -> viewModel.closeRoutePreview()
+            // 앞 단계가 있을 때만 온다. 없으면 아래 "나중에" 가 그대로 쓰인다(systemBackOf).
+            com.swpp.wakeup.ui.home.SystemBack.ONBOARDING_BACK -> viewModel.onboardingBack()
             com.swpp.wakeup.ui.home.SystemBack.SKIP_CALENDAR_LINK -> viewModel.skipCalendarOnboarding()
             com.swpp.wakeup.ui.home.SystemBack.SKIP_PREP -> viewModel.skipPrepOnboarding()
             com.swpp.wakeup.ui.home.SystemBack.CLOSE_MAP -> {
@@ -1227,6 +1235,8 @@ private fun MainHost(
                     onMinutesChange = viewModel::onPrepOnboardingChange,
                     onSubmit = viewModel::submitPrepOnboarding,
                     onSkip = viewModel::skipPrepOnboarding,
+                    // ‹ 는 시스템 뒤로와 같다 — 앞 단계가 있으면 거기로, 없으면 "나중에 입력" 이다.
+                    onBack = viewModel::prepOnboardingBack,
                     modifier = Modifier.padding(innerPadding),
                     // [항목으로 나눠 적기] → 아침 루틴. 돌아오면 고르던 준비 시간 화면이 그대로 있다.
                     onSplit = viewModel::openRoutineEditor,
@@ -1245,6 +1255,8 @@ private fun MainHost(
                 )
                 AppRoute.Intro -> IntroScreen(
                     onFinish = viewModel::finishIntro,
+                    // 1장에서 뒤로 가면 앞 단계(캘린더 연동 등)로 돌아간다. 다시 보기로 열었으면 그대로 마친다.
+                    onBack = viewModel::introBack,
                     modifier = Modifier.padding(innerPadding),
                 )
 
@@ -1255,6 +1267,7 @@ private fun MainHost(
                     onRequestPermission = requestCalendarPermission,
                     onSubmit = viewModel::submitCalendarOnboarding,
                     onSkip = viewModel::skipCalendarOnboarding,
+                    onBack = viewModel::calendarOnboardingBack,
                     modifier = Modifier.padding(innerPadding),
                     help = calendarHelp,
                 )
@@ -1270,7 +1283,7 @@ private fun MainHost(
                     onOpenPlaceUrl = openPlaceUrl,
                     onSubmit = viewModel::submitHomeSetup,
                     onSkip = viewModel::skipHomeSetup,
-                    onBack = viewModel::goBack,
+                    onBack = viewModel::homeSetupBack,
                     modifier = Modifier.padding(innerPadding),
                     onLabelChange = viewModel::onHomeLabelChange,
                     savedOnServer = state.savedHomesOnServer,

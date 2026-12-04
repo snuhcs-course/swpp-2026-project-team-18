@@ -21,6 +21,9 @@ internal enum class SystemBack {
     /** 경로 지도 미리보기만 닫고 경로 목록으로 돌아간다(⑬ 안에서 겹쳐 그림) */
     CLOSE_ROUTE_PREVIEW,
 
+    /** 가입 온보딩의 앞 단계로 돌아간다(앞 단계가 있을 때만). 앞 단계는 이미 닫혀 스택에 없다 */
+    ONBOARDING_BACK,
+
     /** 캘린더 연동의 "나중에" 와 같다. 이 기기 · 계정에서는 다시 묻지 않는다 */
     SKIP_CALENDAR_LINK,
 
@@ -42,12 +45,16 @@ internal enum class SystemBack {
  * 중인 블록 폼을 닫으면 안 된다. 블록 폼 · 경로 미리보기는 그 화면이 맨 위일 때만 닫는다.
  *
  * @param waiting 맨 위 화면이 서버를 기다리는 중인가(그 화면의 ‹ 가 꺼지는 조건과 같다)
+ * @param onboardingBack 가입 온보딩 중이고, 지금 화면 앞에 되돌아갈 단계가 있는가
+ *   ([OnboardingQueue.previousStep] 이 null 이 아니다). 첫 단계에서는 되돌아갈 곳이 없어 예전과 같다 —
+ *   준비 시간 · 캘린더 연동은 "나중에", 집 주소는 한 칸 닫기다.
  */
 internal fun systemBackOf(
     nav: NavState,
     waiting: Boolean,
     blockDraftOpen: Boolean,
     routePreviewOpen: Boolean,
+    onboardingBack: Boolean = false,
 ): SystemBack {
     val top = nav.current
     val onRoutine = top == AppRoute.RoutineEditor || top is AppRoute.EventBlocks
@@ -56,6 +63,7 @@ internal fun systemBackOf(
         onRoutine && blockDraftOpen -> SystemBack.CLOSE_BLOCK_DRAFT
         top == AppRoute.RouteChoice && routePreviewOpen -> SystemBack.CLOSE_ROUTE_PREVIEW
         !nav.handlesBack -> SystemBack.SYSTEM
+        onboardingBack -> SystemBack.ONBOARDING_BACK
         top == AppRoute.CalendarLink -> SystemBack.SKIP_CALENDAR_LINK
         top == AppRoute.PrepOnboarding -> SystemBack.SKIP_PREP
         top == AppRoute.MapPick -> SystemBack.CLOSE_MAP

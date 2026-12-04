@@ -61,6 +61,8 @@ fun CalendarLinkScreen(
     modifier: Modifier = Modifier,
     /** "캘린더가 안 보이면" 안내의 버튼(기기 설정·구글 캘린더 앱). null 이면 안내를 그리지 않는다 */
     help: CalendarHelpActions? = null,
+    /** 왼쪽 위 ‹ . 기본은 [onSkip] 이고, 가입 온보딩에서는 앞 단계로 돌아간다(HomeViewModel.calendarOnboardingBack) */
+    onBack: () -> Unit = onSkip,
 ) {
     Column(
         modifier = modifier
@@ -74,8 +76,9 @@ fun CalendarLinkScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(JitSpace.Section),
     ) {
-        // 뒤로 가기는 "나중에" 와 같다. 두 경로가 다르게 끝나면 한쪽만 상태를 정리한다.
-        ScreenHeader(title = "캘린더 연동", onBack = onSkip)
+        // 뒤로 가기는 기본이 "나중에" 와 같다. 두 경로가 다르게 끝나면 한쪽만 상태를 정리한다.
+        // 가입 온보딩에서 앞 단계가 있으면 [onBack] 이 그 화면으로 돌아간다(UAT 2차).
+        ScreenHeader(title = "캘린더 연동", onBack = onBack)
 
         // 줄바꿈을 직접 넣는다. 한글은 낱말 경계를 자동으로 지켜 주지 않는다.
         Text(

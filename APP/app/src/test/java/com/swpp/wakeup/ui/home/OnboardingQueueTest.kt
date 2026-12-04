@@ -1,7 +1,9 @@
 package com.swpp.wakeup.ui.home
 
 import com.swpp.wakeup.ui.nav.AppRoute
+import com.swpp.wakeup.ui.nav.NavState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,6 +59,49 @@ class OnboardingQueueTest {
             listOf(AppRoute.PrepOnboarding, AppRoute.Intro),
             visible(askHome = false, askPrep = true, askCalendar = false, askIntro = true),
         )
+    }
+
+    // --- 뒤로 가기(UAT 2차 "온보딩 뒤로가기") --------------------------------
+
+    @Test
+    fun `뒤로 가기는 바로 앞에 보여 준 단계로 돌아간다`() {
+        val steps = visible(askHome = true, askPrep = true, askCalendar = true, askIntro = true)
+        assertEquals(AppRoute.CalendarLink, OnboardingQueue.previousStep(steps, AppRoute.Intro))
+        assertEquals(AppRoute.PrepOnboarding, OnboardingQueue.previousStep(steps, AppRoute.CalendarLink))
+        assertEquals(AppRoute.HomeSetup, OnboardingQueue.previousStep(steps, AppRoute.PrepOnboarding))
+    }
+
+    @Test
+    fun `첫 단계와 온보딩 밖에서는 되돌아갈 곳이 없다`() {
+        val steps = visible(askHome = true, askPrep = true, askCalendar = true, askIntro = true)
+        // 집 주소가 첫 단계다. 여기서는 예전처럼 한 칸 닫는다(systemBackOf).
+        assertNull(OnboardingQueue.previousStep(steps, AppRoute.HomeSetup))
+        // 온보딩 화면이 아니거나, 설정에서 직접 열어 순서가 비었으면 관여하지 않는다.
+        assertNull(OnboardingQueue.previousStep(steps, AppRoute.Settings))
+        assertNull(OnboardingQueue.previousStep(emptyList(), AppRoute.PrepOnboarding))
+    }
+
+    @Test
+    fun `건너뛴 단계는 되돌아갈 곳에서도 빠진다`() {
+        // 캘린더를 이미 본 기기: 안내에서 뒤로 가면 준비 시간으로 돌아간다.
+        val steps = visible(askHome = true, askPrep = true, askCalendar = false, askIntro = true)
+        assertEquals(AppRoute.PrepOnboarding, OnboardingQueue.previousStep(steps, AppRoute.Intro))
+        // 집 주소만 남은 사용자에게는 한 단계뿐이라 되돌아갈 곳이 없다.
+        val onlyHome = visible(askHome = true, askPrep = false, askCalendar = false)
+        assertNull(OnboardingQueue.previousStep(onlyHome, AppRoute.HomeSetup))
+    }
+
+    @Test
+    fun `되돌아간 화면에서 다시 뒤로 가면 떠난 화면으로 온다`() {
+        // 앞 단계는 이미 닫혀 스택에 없으므로 다시 쌓는다. 그 화면의 한 칸 닫기가 제자리로 돌려 준다.
+        val steps = visible(askHome = true, askPrep = true, askCalendar = false)
+        // 집 주소를 답해 닫힌 뒤(준비 시간이 맨 위)
+        var nav = NavState(stack = listOf(AppRoute.Home, AppRoute.PrepOnboarding))
+        val previous = OnboardingQueue.previousStep(steps, nav.current)
+        assertEquals(AppRoute.HomeSetup, previous)
+        nav = nav.copy(stack = nav.stack + previous!!, forward = false)
+        assertEquals(AppRoute.HomeSetup, nav.current)
+        assertEquals(AppRoute.PrepOnboarding, nav.back().current)
     }
 
     @Test

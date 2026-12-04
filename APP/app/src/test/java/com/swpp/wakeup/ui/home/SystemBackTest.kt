@@ -14,8 +14,13 @@ class SystemBackTest {
 
     private fun nav(vararg routes: AppRoute, tab: AppTab = AppTab.HOME) = NavState(stack = routes.toList(), tab = tab)
 
-    private fun back(nav: NavState, waiting: Boolean = false, draft: Boolean = false, preview: Boolean = false) =
-        systemBackOf(nav, waiting, draft, preview)
+    private fun back(
+        nav: NavState,
+        waiting: Boolean = false,
+        draft: Boolean = false,
+        preview: Boolean = false,
+        onboardingBack: Boolean = false,
+    ) = systemBackOf(nav, waiting, draft, preview, onboardingBack)
 
     @Test
     fun `저장을 기다리는 동안에는 받되 움직이지 않는다`() {
@@ -37,6 +42,33 @@ class SystemBackTest {
         assertEquals(SystemBack.SKIP_PREP, back(nav(AppRoute.Home, AppRoute.PrepOnboarding)))
         assertEquals(SystemBack.CLOSE_MAP, back(nav(AppRoute.Home, AppRoute.MapPick)))
         assertEquals(SystemBack.POP, back(nav(AppRoute.Home, AppRoute.Settings)))
+    }
+
+    // Partly AI-generated (Claude) — UAT 2차 "온보딩 뒤로가기"
+    @Test
+    fun `온보딩에 앞 단계가 있으면 나중에보다 먼저 그 화면으로 돌아간다`() {
+        // 온보딩 화면은 한 번에 모두 쌓여 있다(보이는 순서의 역순). 준비 시간이 맨 위다.
+        val nav = nav(AppRoute.Home, AppRoute.CalendarLink, AppRoute.PrepOnboarding)
+        assertEquals(SystemBack.ONBOARDING_BACK, back(nav, onboardingBack = true))
+        // 앞 단계가 없으면(첫 단계 · 설정에서 직접 열기) 예전과 같다.
+        assertEquals(SystemBack.SKIP_PREP, back(nav))
+        assertEquals(
+            SystemBack.ONBOARDING_BACK,
+            back(nav(AppRoute.Home, AppRoute.Intro), onboardingBack = true),
+        )
+        assertEquals(
+            SystemBack.ONBOARDING_BACK,
+            back(nav(AppRoute.Home, AppRoute.Intro, AppRoute.CalendarLink), onboardingBack = true),
+        )
+    }
+
+    @Test
+    fun `저장을 기다리는 중이면 온보딩 뒤로도 움직이지 않는다`() {
+        // 순서가 뜻을 가진다 — 집 주소를 저장하는 동안 앞 단계로 돌아가면 늦게 온 결과가 엉뚱한 화면을 닫는다.
+        assertEquals(
+            SystemBack.STAY,
+            back(nav(AppRoute.Home, AppRoute.PrepOnboarding), waiting = true, onboardingBack = true),
+        )
     }
 
     @Test
