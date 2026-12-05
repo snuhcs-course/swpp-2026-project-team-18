@@ -87,12 +87,12 @@ internal fun Modifier.coachmarkTarget(target: CoachTarget): Modifier = composed 
 
 /**
  * 홈 첫 방문 안내(iter4 H2-4, Figma `549:1845`). 화면 전체를 bg 85% 로 덮고 다음 알람 카드(없으면 빈 상태) ·
- * + 일정 추가 · 이동 탭만 밝힌다. 단계를 넘기지 않고 한 장에 모두 보인다.
+ * + 버튼만 밝힌다. 단계를 넘기지 않고 한 장에 모두 보인다.
  *
  * [알겠어요] 나 화면 아무 곳을 누르면 닫힌다. 밝힌 요소를 눌러도 그 기능은 실행하지 않고 닫기만 한다 — 막 전체가
  * 누름을 받는다. 탭 바까지 덮어야 하므로 `Scaffold` 바깥에 그린다(`MainActivity`).
  *
- * @param card 밝힐 카드([CoachmarkLogic.cardTarget]). null 이면 + 일정 추가와 이동 탭만
+ * @param card 밝힐 카드([CoachmarkLogic.cardTarget]). null 이면 + 버튼만
  */
 @Composable
 internal fun HomeCoachmark(

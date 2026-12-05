@@ -114,8 +114,6 @@ import com.swpp.wakeup.ui.onboarding.CoachmarkTargets
 import com.swpp.wakeup.ui.onboarding.HomeCoachmark
 import com.swpp.wakeup.ui.onboarding.IntroScreen
 import com.swpp.wakeup.ui.onboarding.LocalCoachmarkTargets
-import com.swpp.wakeup.ui.trip.TripTabLogic
-import com.swpp.wakeup.ui.trip.TripTabScreen
 import com.swpp.wakeup.ui.places.MapPickScreen
 import com.swpp.wakeup.ui.report.ReportDayScreen
 import com.swpp.wakeup.ui.report.WeeklyReportScreen
@@ -950,10 +948,6 @@ private fun MainHost(
                         },
                         onMorningClick = viewModel::openMorning,
                         onRoutineClick = viewModel::openRoutineEditor,
-                        onConfirmNextAlarm = if (UserAlarmRule.supported(ServerWarmup.serverVersion)) {
-                            { event -> viewModel.confirmAlarm(event.id, event.alarmAtMillis?.let { java.time.Instant.ofEpochMilli(it).toString() }) }
-                        } else null,
-                        confirmBusyId = confirmBusyId,
                         onRetry = { viewModel.refresh() },
                         modifier = Modifier.padding(innerPadding),
                         // [시각 바꾸기] → 알람 시각 바꾸기 바텀시트(H2-3).
@@ -1275,74 +1269,6 @@ private fun MainHost(
                     onLabelChange = viewModel::onHomeLabelChange,
                     savedOnServer = state.savedHomesOnServer,
                 )
-
-                // 하단 탭 "이동" 의 첫 화면(iter4 H2-2, Figma `545:1080`). 지금부터 가장 가까운, 경로가 정해진
-                // 일정의 출발 시각과 가는 길. 계획은 ④ 와 따로 받는다(viewModel.tripTab).
-                AppRoute.Trip -> {
-                    val tripEvent = remember(state.sections) { TripTabLogic.pick(state.sections) }
-                    // 홈 목록이 바뀌어 알람·시작 시각이 달라지면 계획을 다시 받는다.
-                    // 경로만 바꿔도 다시 받는다(11-17) — "장소 · 경로" 줄이 바뀐다.
-                    val tripVersion = tripEvent?.let {
-                        ((it.alarmAtEpochSecond ?: 0L) * 31 + it.startAtEpochSecond) * 31 + it.placeAndRoute.hashCode()
-                    }
-                    LaunchedEffect(tripEvent?.id, tripVersion) {
-                        viewModel.loadTripPlan(tripEvent?.id, tripVersion)
-                    }
-                    val tripPlan = tripTab.plan?.takeIf { it.eventId == tripEvent?.id }
-                    TripTabScreen(
-                        canTrack = com.swpp.wakeup.sensing.LocationPermissions.granted(context),
-                        coarseOnly = com.swpp.wakeup.sensing.LocationPermissions.coarseOnly(context),
-                        live = tripLive,
-                        homePoint = state.homePlace?.let { com.swpp.wakeup.sensing.GeoPoint(it.lat, it.lng) },
-                        nickname = state.nickname,
-                        initials = viewModel.avatarInitials(),
-                        onArrive = tripEvent?.let { e -> { viewModel.markArrived(e.id) } },
-                        event = tripEvent,
-                        hasEvents = state.totalCount > 0,
-                        today = state.today,
-                        trip = tripTab,
-                        segments = checkpointState
-                            ?.takeIf { it.eventId == tripEvent?.id && it.routeKey == tripPlan?.routeKey }
-                            ?.segments,
-                        // 못 받아 기기 사본을 보이면 그 나이(11-17). [다시 시도] 는 구간만 다시 받는다.
-                        segmentsSavedAtMillis = checkpointState
-                            ?.takeIf { it.eventId == tripEvent?.id && it.routeKey == tripPlan?.routeKey }
-                            ?.savedAtMillis,
-                        segmentsFailed = checkpointState
-                            ?.takeIf { it.eventId == tripEvent?.id && it.routeKey == tripPlan?.routeKey }
-                            ?.failed == true,
-                        onRetrySegments = viewModel::retryCheckpoints,
-                        fasterRoute = tripPlan?.let { p ->
-                            FasterRoute.offer(
-                                isComputed = p.isComputed,
-                                skipped = p.skipped,
-                                alarmOn = p.alarmOn,
-                                alarmAtMillis = p.alarmAtMillis,
-                                nowMillis = System.currentTimeMillis(),
-                                routeKey = p.routeKey,
-                                altRouteKey = p.altRouteKey,
-                                altLabel = p.altRouteLabel,
-                                altFasterMinutes = p.altFasterMinutes,
-                                currentTravelMinutes = p.travelMinutes,
-                            )
-                        },
-                        fasterRouteBusy = state.switchRouteBusyId == tripEvent?.id,
-                        onSwitchFasterRoute = { offer ->
-                            tripEvent?.let { e ->
-                                viewModel.applyFasterRoute(e.id, offer.routeKey, offer.alarmAtMillis, previousRouteKey = tripPlan?.routeKey)
-                            }
-                        },
-                        inTransit = tripPlan?.let { viewModel.stageOf(it) } == TripStage.IN_TRANSIT,
-                        onOpenEvent = viewModel::openAlarmDecision,
-                        // ⑬-b 경로 바꾸기 화면이 일정에 붙기 전에는 일정 수정(⑫)의 경로 칸에서 바꾼다.
-                        onChangeRoute = viewModel::openEditEvent,
-                        onAddEvent = viewModel::onAddEventClick,
-                        onNeedSegments = viewModel::loadCheckpointsIfNeeded,
-                        onRetry = { viewModel.loadTripPlan(tripEvent?.id, tripVersion, force = true) },
-                        modifier = Modifier.padding(innerPadding),
-                        onHelpClick = { viewModel.openHelp() },
-                    )
-                }
 
                 AppRoute.ChangePassword -> ChangePasswordScreen(
                     state = passwordChange,

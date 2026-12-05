@@ -96,11 +96,11 @@ class HomeNavigationTest {
         navigation.push(AppRoute.Homes)
         navigation.push(AppRoute.HomeSetup)
         // A notification can switch away while the save is awaiting a response.
-        navigation.selectTab(AppTab.TRIP)
+        navigation.selectTab(AppTab.REPORT)
         navigation.push(AppRoute.AlarmDecision(19))
         navigation.close { it == AppRoute.HomeSetup }
         assertEquals(AppRoute.AlarmDecision(19), navigation.state.value.current)
-        assertEquals(AppTab.TRIP, navigation.state.value.tab)
+        assertEquals(AppTab.REPORT, navigation.state.value.tab)
         navigation.selectTab(AppTab.ME)
         assertEquals(AppRoute.Homes, navigation.state.value.current)
     }

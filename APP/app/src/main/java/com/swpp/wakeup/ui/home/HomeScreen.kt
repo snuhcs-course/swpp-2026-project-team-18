@@ -4,7 +4,19 @@ import com.swpp.wakeup.domain.model.AlarmTimeChoice
 import com.swpp.wakeup.domain.model.TripResume
 import com.swpp.wakeup.domain.model.ProbabilityRule
 import com.swpp.wakeup.ui.common.JitRetryButton
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -121,9 +133,8 @@ fun HomeScreen(
     /** 잠금 화면 알람(Android 14 전체 화면 알림)을 쓸 수 있는가. 꺼져 있으면 홈 위에 [켜기] 안내를 띄운다 */
     fullScreenAlarmAllowed: Boolean = true,
     onEnableFullScreenAlarm: () -> Unit = {},
+    /** + 버튼을 펼치면 보이는 [아침 루틴]. null 이면 + 버튼이 바로 일정 추가를 연다 */
     onRoutineClick: (() -> Unit)? = null,
-    onConfirmNextAlarm: ((UpcomingEvent) -> Unit)? = null,
-    confirmBusyId: Long? = null,
     nowMillis: Long = System.currentTimeMillis(),
 ) {
     // Partly AI-generated (Claude) — 확률 칩을 누르면 "정시 도착 확률이 뭐예요?"(iter4 H2-4, Figma `548:1798`)
@@ -144,7 +155,7 @@ fun HomeScreen(
         )
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(JitColor.Bg),
@@ -152,13 +163,13 @@ fun HomeScreen(
         LazyColumn(
             modifier = Modifier
                 .testTag("home_list")
-                .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxSize(),
             contentPadding = PaddingValues(
                 start = JitSpace.ScreenHorizontal,
                 end = JitSpace.ScreenHorizontal,
                 top = JitSpace.ScreenTop,
-                bottom = JitSpace.ScreenBottom,
+                // 오른쪽 아래 + 버튼이 마지막 줄을 가리지 않게 그만큼 더 띄운다
+                bottom = JitSpace.ScreenBottom + FAB_SIZE + FAB_BOTTOM,
             ),
             verticalArrangement = Arrangement.spacedBy(JitSpace.Section),
         ) {
@@ -286,36 +297,9 @@ fun HomeScreen(
             }
         }
 
-        // P10/P13: the list scrolls independently; these actions remain visible.
-        Column(
-            Modifier.fillMaxWidth().background(JitColor.Bg)
-                .padding(horizontal = JitSpace.ScreenHorizontal, vertical = 12.dp)
-                .testTag("home_actions"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            state.nextAlarm?.takeIf {
-                it.alarmConfirmed == false && it.alarmOn && !it.skipped && it.hasAlarm &&
-                    (it.alarmAtMillis ?: Long.MIN_VALUE) > nowMillis && !state.offline && !state.loading
-            }?.let { next ->
-                onConfirmNextAlarm?.let { confirm ->
-                    com.swpp.wakeup.ui.common.JitPrimaryButton(
-                        "이 알람 확인", { confirm(next) },
-                        Modifier.fillMaxWidth().testTag("home_confirm_alarm"),
-                        loading = confirmBusyId == next.id,
-                    )
-                }
-            }
-            onRoutineClick?.let {
-                com.swpp.wakeup.ui.common.JitSecondaryButton(
-                    "아침 루틴", it, Modifier.fillMaxWidth().testTag("home_routine"),
-                )
-            }
-            com.swpp.wakeup.ui.common.JitPrimaryButton(
-                "+ 일정 추가", onAddEventClick,
-                Modifier.fillMaxWidth().testTag("home_add_event")
-                    .coachmarkTarget(CoachTarget.ADD_EVENT),
-            )
-        }
+        // 아래에 쌓여 있던 버튼 셋(알람 확인 · 아침 루틴 · 일정 추가) 대신 오른쪽 아래 + 하나(12-05 사용자).
+        // 알람 확인은 다음 알람 카드 → ④ 알람 상세에서 한다.
+        HomeSpeedDial(onAddEvent = onAddEventClick, onRoutine = onRoutineClick)
     }
 }
 
@@ -450,8 +434,8 @@ private fun NextAlarmRow(event: UpcomingEvent, today: LocalDate, onClick: () -> 
     }
 }
 
-/** 떠 있는 [+ 일정 추가] 의 높이와 아래 여백(Figma: 탭 바 위 16) */
-private val FAB_HEIGHT = 48.dp
+/** 오른쪽 아래 + 버튼의 지름과 아래 여백(탭 바 위 16) */
+private val FAB_SIZE = 56.dp
 private val FAB_BOTTOM = 16.dp
 
 // Partly AI-generated (Claude)
@@ -875,7 +859,7 @@ private fun NextAlarmCard(
             }
         }
 
-        // 더 빠른 경로 바꾸기는 홈에 두지 않는다(11-17 사용자). ④ 알람 상세 · 이동 탭 · 알람 확인 시트에서 바꾼다.
+        // 더 빠른 경로 바꾸기는 홈에 두지 않는다(11-17 사용자). ④ 알람 상세 · 알람 확인 시트에서 바꾼다.
     }
 }
 
@@ -1120,32 +1104,134 @@ private const val PLAN_STATUS_OK = "ok"
 private const val SKIPPED_ALPHA = 0.45f
 
 // Partly AI-generated (Claude)
-/** 목록 위에 떠 있는 [+ 일정 추가](Figma `fab 일정 추가`, 주황 알약). */
+/**
+ * 오른쪽 아래 둥근 + 버튼(speed dial, 12-05 사용자). 누르면 위로 [아침 루틴] · [일정 추가] 가 이름과 함께 펼쳐지고
+ * 뒤는 어둡게 덮인다. 하나를 고르거나, 바깥을 누르거나, 뒤로 가기를 누르면 접힌다.
+ * [onRoutine] 이 없으면 펼칠 것이 하나뿐이라 + 가 바로 일정 추가를 연다.
+ */
 @Composable
-private fun AddEventFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(999.dp)
-    Row(
-        modifier = modifier
-            .testTag("add_event")
-            .coachmarkTarget(CoachTarget.ADD_EVENT)
-            .height(FAB_HEIGHT)
-            .shadow(elevation = 8.dp, shape = shape)
-            .clip(shape)
-            .background(JitColor.Accent)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 14.dp, end = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = LineIcons.plus,
-            contentDescription = null,
-            tint = JitColor.Bg,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(text = "일정 추가", color = JitColor.Bg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+private fun HomeSpeedDial(onAddEvent: () -> Unit, onRoutine: (() -> Unit)?) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    // 펼칠 것이 하나뿐이면 펼친 상태를 두지 않는다
+    val expanded = open && onRoutine != null
+    BackHandler(enabled = expanded) { open = false }
+    val rotation by animateFloatAsState(if (expanded) 45f else 0f, label = "fab-rotation")
+
+    Box(Modifier.fillMaxSize()) {
+        if (expanded) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = SCRIM_ALPHA))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = "메뉴 닫기",
+                    ) { open = false }
+                    .testTag("home_fab_scrim"),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = JitSpace.ScreenHorizontal, bottom = FAB_BOTTOM),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    onRoutine?.let { routine ->
+                        SpeedDialItem("아침 루틴", LineIcons.sunrise, "home_routine") {
+                            open = false
+                            routine()
+                        }
+                    }
+                    SpeedDialItem("일정 추가", LineIcons.calendar, "home_add_event") {
+                        open = false
+                        onAddEvent()
+                    }
+                }
+            }
+            val description = when {
+                onRoutine == null -> "일정 추가"
+                expanded -> "메뉴 닫기"
+                else -> "일정 추가 · 아침 루틴 열기"
+            }
+            Box(
+                modifier = Modifier
+                    .testTag("home_fab")
+                    .coachmarkTarget(CoachTarget.ADD_EVENT)
+                    .size(FAB_SIZE)
+                    .shadow(elevation = 8.dp, shape = CircleShape)
+                    .clip(CircleShape)
+                    .background(JitColor.Accent)
+                    .clickable(role = Role.Button) {
+                        if (onRoutine == null) onAddEvent() else open = !open
+                    }
+                    .semantics { contentDescription = description },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LineIcons.plus,
+                    contentDescription = null,
+                    tint = JitColor.Bg,
+                    modifier = Modifier.size(26.dp).rotate(rotation),
+                )
+            }
+        }
     }
 }
+
+/** 펼친 + 버튼의 한 줄: 이름 알약 + 작은 둥근 아이콘. 줄 전체가 눌린다(높이 48). */
+@Composable
+private fun SpeedDialItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tag: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .testTag(tag)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            // 작은 버튼(40)의 가운데를 큰 + 버튼(56)의 가운데에 맞춘다
+            .padding(end = (FAB_SIZE - SPEED_DIAL_ICON) / 2),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = JitColor.TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .shadow(elevation = 4.dp, shape = RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(8.dp))
+                .background(JitColor.Surface2)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+        Box(
+            modifier = Modifier
+                .size(SPEED_DIAL_ICON)
+                .shadow(elevation = 6.dp, shape = CircleShape)
+                .clip(CircleShape)
+                .background(JitColor.Surface2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = JitColor.Accent, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** 펼친 줄의 작은 둥근 아이콘 지름 */
+private val SPEED_DIAL_ICON = 40.dp
+
+/** + 버튼을 펼쳤을 때 뒤를 덮는 어둠 */
+private const val SCRIM_ALPHA = 0.32f
 
 // Partly AI-generated (Claude)
 /** 확률 칩 → i 시트에 넣을 값. 확률이나 알람 시각이 없으면 null */

@@ -62,7 +62,8 @@ class BackendFeaturesTest {
         var addedId: Long? = null
         try {
             launch()
-            ui.click(By.res("add_event"))
+            ui.click(By.res("home_fab"))
+            ui.click(By.res("home_add_event"))
             ui.input("event_title", "QA 집 도착", "add_event_scroll")
             pickStart()
             // Close the default destination search before opening the origin search.
@@ -167,7 +168,8 @@ class BackendFeaturesTest {
         val store = ScheduledAlarmStore(context)
         try {
             launch()
-            ui.click(By.res("add_event"))
+            ui.click(By.res("home_fab"))
+            ui.click(By.res("home_add_event"))
             ui.input("event_title", title, "add_event_scroll")
             pickStart()
             for (day in days) {

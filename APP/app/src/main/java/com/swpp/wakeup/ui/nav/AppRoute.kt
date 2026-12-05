@@ -22,13 +22,6 @@ sealed interface AppRoute {
     /** Figma ③ 홈 · 일정 목록 */
     data object Home : AppRoute
 
-    // Partly AI-generated (Claude)
-    /**
-     * 하단 탭 "이동"의 첫 화면(Figma `545:1080`). 다음 이동 카드와 "가는 길" 타임라인. 카드를 누르면
-     * ④ 알람 결정을 이 탭 안에서 연다(이동 중 진행 카드는 아직 ④ 에 있다).
-     */
-    data object Trip : AppRoute
-
     /** Figma ④ 알람 결정 */
     data class AlarmDecision(val eventId: Long) : AppRoute
 
@@ -190,13 +183,12 @@ sealed interface AppRoute {
 
 // Partly AI-generated (Claude)
 /**
- * 하단 탭 네 개(iter4 H2-2, Figma `540:123` · `545:1080` · `546:1943` · `547:1244`).
+ * 하단 탭 세 개(이동 탭은 12-05 사용자 요청으로 뺐다. 이동은 ④ 알람 상세에서 본다. iter4 H2-2, Figma `540:123` · `545:1080` · `546:1943` · `547:1244`).
  *
  * @property root 탭을 처음 열 때의 화면. 탭 안에서 더 들어간 화면은 그 탭의 스택에 쌓인다
  */
 enum class AppTab(val label: String, val root: AppRoute) {
     HOME("홈", AppRoute.Home),
-    TRIP("이동", AppRoute.Trip),
     REPORT("리포트", AppRoute.WeeklyReport),
     ME("내 정보", AppRoute.Me),
 }
@@ -211,7 +203,7 @@ enum class AppTab(val label: String, val root: AppRoute) {
  */
 val AppRoute.showsTabBar: Boolean
     get() = when (this) {
-        AppRoute.Home, AppRoute.Trip, AppRoute.WeeklyReport, AppRoute.Me,
+        AppRoute.Home, AppRoute.WeeklyReport, AppRoute.Me,
         AppRoute.Settings, AppRoute.Homes, AppRoute.Permissions, AppRoute.Rooms,
         is AppRoute.AlarmDecision, is AppRoute.ReportDay,
         -> true

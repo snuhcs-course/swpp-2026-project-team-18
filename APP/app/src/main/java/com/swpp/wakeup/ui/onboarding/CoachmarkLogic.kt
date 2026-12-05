@@ -14,11 +14,8 @@ internal enum class CoachTarget {
     /** 다음 알람이 없고 일정도 없을 때 그 자리의 빈 상태 */
     EMPTY,
 
-    /** 떠 있는 [+ 일정 추가] */
+    /** 오른쪽 아래 둥근 + 버튼(누르면 일정 추가 · 아침 루틴) */
     ADD_EVENT,
-
-    /** 하단 탭의 "이동" */
-    TRIP_TAB,
 }
 
 /**
@@ -61,7 +58,7 @@ internal object CoachmarkLogic {
         else -> null
     }
 
-    /** 띄울 말풍선. [card] 가 null 이면 + 일정 추가와 이동 탭만 */
+    /** 띄울 말풍선. [card] 가 null 이면 + 버튼만 */
     fun bubbles(card: CoachTarget?): List<BubbleSpec> = buildList {
         when (card) {
             CoachTarget.NEXT_ALARM -> {
@@ -73,8 +70,7 @@ internal object CoachmarkLogic {
                 add(BubbleSpec(card, BubbleAnchor.BELOW_CENTER, null, "일정을 추가하면\n여기에 다음 알람이 떠요"))
             else -> Unit
         }
-        add(BubbleSpec(CoachTarget.ADD_EVENT, BubbleAnchor.ABOVE_END, "+ 일정 추가", "로 새 일정을\n간편하게 등록해요"))
-        add(BubbleSpec(CoachTarget.TRIP_TAB, BubbleAnchor.ABOVE_CENTER, "이동 탭", "에서\n오늘 갈 길을 봐요"))
+        add(BubbleSpec(CoachTarget.ADD_EVENT, BubbleAnchor.ABOVE_END, "+ 버튼", "으로 일정과\n아침 루틴을 추가해요"))
     }
 
     /** 요소의 실제 자리([targets], 코치마크 기준 px)로 구멍과 링을 만든다. 아직 자리를 모르는 요소는 뺀다 */
@@ -95,14 +91,8 @@ internal object CoachmarkLogic {
             )
         }
         targets[CoachTarget.ADD_EVENT]?.let { fab ->
-            // 알약이라 링도 알약이다(48 높이 → 56, 모서리 28)
+            // 버튼 지름의 반 + 4 를 모서리로 둔다(둥근 + 56 → 링 64, 모서리 32)
             add(CoachRing(CoachTarget.ADD_EVENT, fab.inflate(4 * dp), fab.height / 2 + 4 * dp))
-        }
-        targets[CoachTarget.TRIP_TAB]?.let { tab ->
-            // 탭 칸 전체가 아니라 아이콘 · 이름 둘레만(Figma 78×51, 모서리 16)
-            val width = min(78 * dp, tab.width - 4 * dp)
-            val height = min(51 * dp, tab.height)
-            add(CoachRing(CoachTarget.TRIP_TAB, tab.inflateTo(width, height), 16 * dp))
         }
     }
 
@@ -124,7 +114,7 @@ internal object CoachmarkLogic {
             BubbleAnchor.BELOW_START -> target.left to target.left + 41 * dp
             // 카드 오른쪽에 맞추고 꼬리는 [시각 바꾸기] 쪽(오른쪽에서 73)
             BubbleAnchor.BELOW_END -> (target.right - width) to target.right - 73 * dp
-            // + 일정 추가 오른쪽 끝에 맞추고 꼬리는 버튼 가운데
+            // + 버튼 오른쪽 끝에 맞추고 꼬리는 버튼 가운데
             BubbleAnchor.ABOVE_END -> (target.right + 2 * dp - width) to target.center.x
             BubbleAnchor.BELOW_CENTER, BubbleAnchor.ABOVE_CENTER -> (ring.center.x - width / 2) to ring.center.x
         }
@@ -142,7 +132,7 @@ internal object CoachmarkLogic {
      * [알겠어요] 묶음의 왼쪽 위. 가로 가운데, 세로는 위 말풍선들 아래 40(Figma). 아래 말풍선과 겹치면 둘 사이 가운데.
      *
      * @param upperBottom 카드 쪽 말풍선(없으면 링)의 가장 아래. 없으면 null
-     * @param lowerTop + 일정 추가 · 이동 탭 말풍선의 가장 위. 없으면 null
+     * @param lowerTop + 버튼 말풍선의 가장 위. 없으면 null
      */
     fun placeDone(
         width: Float,

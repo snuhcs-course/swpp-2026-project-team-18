@@ -840,9 +840,10 @@ private fun WhyCard(plan: AlarmPlanView, onInfo: (() -> Unit)?) {
 private fun EvidenceMetric(source: PlanRow, modifier: Modifier, horizontal: Boolean = false, labelLines: Int = 1) {
     Column(
         modifier.clip(RoundedCornerShape(JitRadius.Card)).background(JitColor.Surface2)
-            .padding(horizontal = METRIC_PAD_H, vertical = 12.dp)
+            // 12-05 사용자: 상자가 위아래로 길다 → 안쪽 위아래 여백 12 → 8, 줄 사이 6 → 2, 근거 글 줄 높이 15
+            .padding(horizontal = METRIC_PAD_H, vertical = METRIC_PAD_V)
             .testTag("plan_metric_${source.kind.name}").semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(METRIC_LINE_GAP),
     ) {
         if (horizontal) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -862,6 +863,7 @@ private fun EvidenceMetric(source: PlanRow, modifier: Modifier, horizontal: Bool
         }
         Text(
             source.sourceLabel ?: "근거를 확인하고 있어요", color = JitColor.TextSecondary, fontSize = 12.sp,
+            lineHeight = SOURCE_LINE_HEIGHT_SP.sp,
             style = wordWrapped(balanced = false),
             minLines = if (horizontal) SOURCE_LINES_STACKED else SOURCE_LINES_ROW,
         )
@@ -893,6 +895,13 @@ private fun wordWrapped(balanced: Boolean = true): androidx.compose.ui.text.Text
 /** 근거 상자 사이 · 안쪽 좌우 여백 */
 private val METRIC_GAP = 8.dp
 private val METRIC_PAD_H = 10.dp
+
+/** 근거 상자 안쪽 위아래 여백과 이름 · 분 · 근거 사이 간격(12-05 줄임) */
+private val METRIC_PAD_V = 8.dp
+private val METRIC_LINE_GAP = 2.dp
+
+/** 근거 글 한 줄 높이(sp). 12sp 글의 기본 줄 높이보다 조금 좁다 */
+private const val SOURCE_LINE_HEIGHT_SP = 15
 
 /** 근거 상자의 이름 글자 크기와 최대 줄 수 */
 private const val METRIC_LABEL_SP = 12

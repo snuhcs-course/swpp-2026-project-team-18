@@ -13,12 +13,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swpp.wakeup.ui.common.LineIcons
-import com.swpp.wakeup.ui.onboarding.CoachTarget
-import com.swpp.wakeup.ui.onboarding.coachmarkTarget
 import com.swpp.wakeup.ui.theme.JitColor
 
 /**
- * 하단 탭 바(iter4 H2-2). 홈 · 이동 · 리포트 · 내 정보.
+ * 하단 탭 바(iter4 H2-2). 홈 · 리포트 · 내 정보(이동 탭은 12-05 에 뺐다).
  *
  * 아이콘은 Figma 공통 아이콘(`fb/…`, `536:9`)과 같은 Lucide 선 아이콘이다. 탭을 누르면 [onSelect] 로
  * [AppTab] 을 넘긴다. 같은 탭을 다시 누르면 그 탭의 첫 화면으로 돌아간다([NavState.selectTab]).
@@ -40,10 +38,7 @@ fun AppTabBar(
                 onClick = { onSelect(tab) },
                 icon = { Icon(imageVector = TabIcons.of(tab), contentDescription = null) },
                 label = { Text(text = tab.label, fontSize = 12.sp) },
-                modifier = Modifier
-                    .testTag("tab_${tab.name.lowercase()}")
-                    // 홈 코치마크(H2-4)가 "이동" 탭 자리를 밝힌다
-                    .then(if (tab == AppTab.TRIP) Modifier.coachmarkTarget(CoachTarget.TRIP_TAB) else Modifier),
+                modifier = Modifier.testTag("tab_${tab.name.lowercase()}"),
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = JitColor.Accent,
                     selectedTextColor = JitColor.Accent,
@@ -61,7 +56,6 @@ private object TabIcons {
 
     fun of(tab: AppTab): ImageVector = when (tab) {
         AppTab.HOME -> LineIcons.house
-        AppTab.TRIP -> LineIcons.route
         AppTab.REPORT -> LineIcons.chart
         AppTab.ME -> LineIcons.user
     }

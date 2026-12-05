@@ -29,7 +29,6 @@ class NavStateTest {
 
     @Test
     fun `탭을 처음 열면 그 탭의 첫 화면이다`() {
-        assertEquals(AppRoute.Trip, NavState().selectTab(AppTab.TRIP).current)
         assertEquals(AppRoute.WeeklyReport, NavState().selectTab(AppTab.REPORT).current)
         assertEquals(AppRoute.Me, NavState().selectTab(AppTab.ME).current)
     }
@@ -82,13 +81,13 @@ class NavStateTest {
     fun `홈으로 가면 지금 탭은 첫 화면으로 되돌리고 다른 탭은 둔다`() {
         val nav = NavState()
             .selectTab(AppTab.REPORT).push(AppRoute.ReportDay(day, null))
-            .selectTab(AppTab.TRIP).push(AppRoute.AlarmDecision(7))
+            .selectTab(AppTab.ME).push(AppRoute.AlarmDecision(7))
 
         val home = nav.home()
         assertEquals(AppTab.HOME, home.tab)
         assertEquals(listOf(AppRoute.Home), home.stack)
-        // 일정을 지우고 홈으로 왔으면 이동 탭에 지운 일정 화면이 남지 않는다.
-        assertEquals(listOf(AppRoute.Trip), home.selectTab(AppTab.TRIP).stack)
+        // 일정을 지우고 홈으로 왔으면 떠나온 탭에 지운 일정 화면이 남지 않는다.
+        assertEquals(listOf(AppRoute.Me), home.selectTab(AppTab.ME).stack)
         assertEquals(AppRoute.ReportDay(day, null), home.selectTab(AppTab.REPORT).current)
     }
 
@@ -105,7 +104,7 @@ class NavStateTest {
 
     @Test
     fun `입력하는 화면에서는 탭 바를 숨긴다`() {
-        listOf(AppRoute.Home, AppRoute.Trip, AppRoute.WeeklyReport, AppRoute.Me, AppRoute.Settings,
+        listOf(AppRoute.Home, AppRoute.WeeklyReport, AppRoute.Me, AppRoute.Settings,
             AppRoute.Homes, AppRoute.Permissions, AppRoute.AlarmDecision(1), AppRoute.ReportDay(day, null)).forEach {
             assertTrue("$it", it.showsTabBar)
         }
@@ -121,6 +120,6 @@ class NavStateTest {
     @Test
     fun `탭 전환 방향은 탭 순서를 따른다`() {
         assertTrue(NavState().selectTab(AppTab.ME).forward)
-        assertFalse(NavState().selectTab(AppTab.ME).selectTab(AppTab.TRIP).forward)
+        assertFalse(NavState().selectTab(AppTab.ME).selectTab(AppTab.REPORT).forward)
     }
 }

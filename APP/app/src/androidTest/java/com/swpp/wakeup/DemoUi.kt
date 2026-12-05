@@ -3,6 +3,8 @@ package com.swpp.wakeup
 import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
@@ -56,7 +58,9 @@ internal class DemoUi(private val device: UiDevice) {
                         val top = bounds.top + bounds.height() / 4
                         val bottom = bounds.bottom - bounds.height() / 4
                         val up = swipes++ / 5 % 2 == 0
-                        device.swipe(x, if (up) bottom else top, x, if (up) top else bottom, 80)
+                        // 위로 되돌릴 때는 끌지 않고 접근성 스크롤을 쓴다. 맨 위에서 아래로 끌면 아래 시트
+                        // (일정 추가)가 같이 끌려 내려가 닫힌다.
+                        if (up) device.swipe(x, bottom, x, top, 80) else scrollBackward(scroll)
                         device.waitForIdle()
                     }
                 }
@@ -105,6 +109,27 @@ internal class DemoUi(private val device: UiDevice) {
         throw AssertionError("휠 $column 을 $target 로 옮기지 못함")
     }
 
+    // AI-generated (Claude)
+    /**
+     * 태그가 [tag] 인 스크롤 목록을 위로 되돌린다. 이미 맨 위면 아무것도 하지 않는다.
+     * Compose 태그는 패키지 없는 리소스 ID라 findAccessibilityNodeInfosByViewId 로는 못 찾아서 트리를 직접 훑는다.
+     */
+    private fun scrollBackward(tag: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val roots = listOfNotNull(automation.rootInActiveWindow) + automation.windows.mapNotNull { it.root }
+        roots.firstNotNullOfOrNull { findById(it, tag) }
+            ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+        device.waitForIdle()
+    }
+
+    private fun findById(node: AccessibilityNodeInfo, tag: String): AccessibilityNodeInfo? {
+        if (node.viewIdResourceName == tag) return node
+        for (i in 0 until node.childCount) {
+            node.getChild(i)?.let { child -> findById(child, tag)?.let { return it } }
+        }
+        return null
+    }
+
     private fun hideKeyboard() {
         // 실제 IME만 닫는다. Back을 무조건 누르면 화면이 닫힐 수 있다.
         repeat(3) { attempt ->
@@ -120,4 +145,4 @@ internal class DemoUi(private val device: UiDevice) {
 }
 
 /** 목록 위에 떠 있어 아래 노드를 가리는 버튼(홈 [+ 일정 추가]) */
-private const val FLOATING_BUTTON = "add_event"
+private const val FLOATING_BUTTON = "home_fab"

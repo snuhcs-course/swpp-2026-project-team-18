@@ -13,7 +13,7 @@ import org.junit.Test
  * 첫 실행 안내 세 장과 홈 코치마크(iter4 H2-4, Figma `545:1305` · `546:2214` · `547:2009` · `549:1845`).
  *
  * 자리 계산은 Figma 프레임(360×800, 1dp = 1px)의 실제 좌표로 검사한다 — 홈 카드 324×165 @18,113, + 일정 추가
- * 120×48 @222,664, 이동 탭 칸 90×80 @90,720.
+ * 120×48 @222,664, 아래 가운데 칸 90×80 @90,720.
  */
 class FirstRunGuideTest {
 
@@ -53,18 +53,17 @@ class FirstRunGuideTest {
             listOf(
                 "다음 알람이에요.\n누르면 왜 이 시각인지\n보여 드려요",
                 "시간 오른쪽의\n시각 바꾸기로 알람을\n직접 고칠 수 있어요",
-                "+ 일정 추가로 새 일정을\n간편하게 등록해요",
-                "이동 탭에서\n오늘 갈 길을 봐요",
+                "+ 버튼으로 일정과\n아침 루틴을 추가해요",
             ),
             full.map { it.fullText },
         )
-        assertEquals(listOf("시간 오른쪽의\n시각 바꾸기", "+ 일정 추가", "이동 탭"), full.mapNotNull { it.emphasis })
+        assertEquals(listOf("시간 오른쪽의\n시각 바꾸기", "+ 버튼"), full.mapNotNull { it.emphasis })
 
         assertEquals(
-            listOf(CoachTarget.EMPTY, CoachTarget.ADD_EVENT, CoachTarget.TRIP_TAB),
+            listOf(CoachTarget.EMPTY, CoachTarget.ADD_EVENT),
             CoachmarkLogic.bubbles(CoachTarget.EMPTY).map { it.target },
         )
-        assertEquals(listOf(CoachTarget.ADD_EVENT, CoachTarget.TRIP_TAB), CoachmarkLogic.bubbles(null).map { it.target })
+        assertEquals(listOf(CoachTarget.ADD_EVENT), CoachmarkLogic.bubbles(null).map { it.target })
     }
 
     @Test
@@ -72,7 +71,6 @@ class FirstRunGuideTest {
         val targets = mapOf(
             CoachTarget.NEXT_ALARM to card,
             CoachTarget.ADD_EVENT to fab,
-            CoachTarget.TRIP_TAB to tripTab,
         )
         val rings = CoachmarkLogic.rings(targets, CoachTarget.NEXT_ALARM, dp).associateBy { it.target }
 
@@ -82,11 +80,8 @@ class FirstRunGuideTest {
         // ring 일정 추가 128×56 @218,660 r28
         assertEquals(Rect(218f, 660f, 346f, 716f), rings.getValue(CoachTarget.ADD_EVENT).rect)
         assertEquals(28f, rings.getValue(CoachTarget.ADD_EVENT).radius)
-        // ring 이동 탭 78×51, 탭 칸 가운데
-        val trip = rings.getValue(CoachTarget.TRIP_TAB)
-        assertEquals(78f, trip.rect.width)
-        assertEquals(51f, trip.rect.height)
-        assertEquals(tripTab.center, trip.rect.center)
+        // 이동 탭은 12-05 에 뺐다
+        assertEquals(setOf(CoachTarget.NEXT_ALARM, CoachTarget.ADD_EVENT), rings.keys)
     }
 
     @Test
@@ -119,12 +114,12 @@ class FirstRunGuideTest {
         assertEquals(282f, add.tailCenterX)
         assertFalse(add.tailUp)
 
-        // bubble 이동 탭 117×58, 탭 가운데(135)에 맞춘다
-        val ring = CoachmarkLogic.rings(mapOf(CoachTarget.TRIP_TAB to tripTab), null, dp).single().rect
-        val trip = CoachmarkLogic.placeBubble(BubbleAnchor.ABOVE_CENTER, tripTab, ring, 117f, 58f, 360f, dp)
-        assertEquals(135f - 58.5f, trip.topLeft.x)
-        assertEquals(135f, trip.tailCenterX)
-        assertEquals(ring.top - 12f - 58f, trip.topLeft.y)
+        // 위 가운데 말풍선은 링 가운데에 맞춘다(117×58, 가운데 135)
+        val ring = tripTab
+        val center = CoachmarkLogic.placeBubble(BubbleAnchor.ABOVE_CENTER, tripTab, ring, 117f, 58f, 360f, dp)
+        assertEquals(135f - 58.5f, center.topLeft.x)
+        assertEquals(135f, center.tailCenterX)
+        assertEquals(ring.top - 12f - 58f, center.topLeft.y)
     }
 
     @Test

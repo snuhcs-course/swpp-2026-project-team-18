@@ -59,6 +59,7 @@ import org.junit.Test
 
 /**
  * P10/P12/P19/P21: primary actions and genuine server evidence survive long content.
+ * 홈은 바닥 버튼 줄 대신 오른쪽 아래 + 하나만 떠 있다(12-05). 알람 확인은 ④ 알람 상세 · 확인 시트에서 한다.
  * ④ 알람 상세에는 바닥에 붙은 버튼 줄이 없다(알파 피드백 12-01). 시각 바꾸기 · 확인은 알람 카드 안에, 일정 수정은
  * 스크롤 끝의 타일 넷에 있다.
  */
@@ -108,15 +109,13 @@ class Iter5PinnedActionsTest {
     @Composable
     private fun Home(
         state: HomeViewModel.UiState,
-        busy: Long? = null,
-        onConfirm: (UpcomingEvent) -> Unit = {},
-        onRoutine: () -> Unit = {},
+        onRoutine: (() -> Unit)? = {},
         onAdd: () -> Unit = {},
     ) {
         HomeScreen(
             state = state, onEventClick = {}, onAlarmToggle = { _, _ -> }, onAddEventClick = onAdd,
             onSetHomeClick = {}, onMorningClick = {}, onRetry = {},
-            onRoutineClick = onRoutine, onConfirmNextAlarm = onConfirm, confirmBusyId = busy, nowMillis = now,
+            onRoutineClick = onRoutine, nowMillis = now,
         )
     }
 
@@ -132,55 +131,61 @@ class Iter5PinnedActionsTest {
         )
     }
 
-    @Test fun homeConfirmRoutineAndAddStayVisibleBeforeAndAfterListScroll() {
+    // Partly AI-generated (Claude) — 12-05 사용자: 아래 버튼 셋 대신 오른쪽 아래 + 하나, 알람 확인은 홈에서 뺀다
+    @Test fun homeFabStaysVisibleAndExpandsToRoutineAndAdd() {
         val calls = mutableListOf<String>()
         compose.setContent { CompactViewport {
-            Home(homeState(), onConfirm = { calls += "confirm:${it.id}" },
-                onRoutine = { calls += "routine" }, onAdd = { calls += "add" })
+            Home(homeState(), onRoutine = { calls += "routine" }, onAdd = { calls += "add" })
         } }
 
-        listOf("home_confirm_alarm", "home_routine", "home_add_event").forEach {
-            assertPinned(it)
-            compose.onNodeWithTag(it).assertIsEnabled().performClick()
-        }
-        assertEquals(listOf("confirm:1", "routine", "add"), calls)
+        // 예전 바닥 버튼 줄과 홈의 알람 확인은 없다
+        listOf("home_actions", "home_confirm_alarm").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+        assertPinned("home_fab")
+        listOf("home_routine", "home_add_event", "home_fab_scrim").forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+
+        compose.onNodeWithTag("home_fab").performClick()
+        listOf("home_routine", "home_add_event").forEach(::assertPinned)
+        compose.onNodeWithText("아침 루틴").assertIsDisplayed()
+        compose.onNodeWithText("일정 추가").assertIsDisplayed()
+        // 아침 루틴은 일정 추가 위에 있고, 둘 다 + 버튼 위에 있다
+        val routine = compose.onNodeWithTag("home_routine").getUnclippedBoundsInRoot()
+        val add = compose.onNodeWithTag("home_add_event").getUnclippedBoundsInRoot()
+        val fab = compose.onNodeWithTag("home_fab").getUnclippedBoundsInRoot()
+        assertTrue(routine.bottom <= add.top && add.bottom <= fab.top)
+        capture("home-fab-expanded")
+
+        compose.onNodeWithTag("home_routine").performClick()
+        compose.onNodeWithTag("home_routine").assertDoesNotExist()
+        compose.onNodeWithTag("home_fab").performClick()
+        compose.onNodeWithTag("home_add_event").performClick()
+        compose.onNodeWithTag("home_add_event").assertDoesNotExist()
+        assertEquals(listOf("routine", "add"), calls)
+
+        // 바깥(어두운 덮개)을 누르면 아무것도 열지 않고 접힌다
+        compose.onNodeWithTag("home_fab").performClick()
+        compose.onNodeWithTag("home_fab_scrim").performClick()
+        compose.onNodeWithTag("home_add_event").assertDoesNotExist()
+        assertEquals(listOf("routine", "add"), calls)
+
+        // 목록을 끝까지 내려도 + 는 화면 안에 있다
         compose.onNodeWithTag("home_list").performScrollToIndex(8)
-        listOf("home_confirm_alarm", "home_routine", "home_add_event").forEach(::assertPinned)
-        capture("home-fixed-actions")
+        assertPinned("home_fab")
+        capture("home-fab")
     }
 
-    @Test fun homeDoesNotOfferConfirmationForUnknownOffPastOrUnavailableAlarms() {
-        val original = homeState()
-        val state = mutableStateOf(original)
-        compose.setContent { CompactViewport { Home(state.value) } }
-        assertPinned("home_confirm_alarm")
-
-        val next = event()
-        val ineligible = listOf(
-            original.copy(nextAlarm = next.copy(alarmConfirmed = null)),
-            original.copy(nextAlarm = next.copy(alarmConfirmed = true)),
-            original.copy(nextAlarm = next.copy(alarmOn = false)),
-            original.copy(nextAlarm = next.copy(skipped = true)),
-            original.copy(nextAlarm = next.copy(alarmAt = null)),
-            original.copy(nextAlarm = next.copy(alarmAtEpochSecond = null)),
-            original.copy(nextAlarm = next.copy(alarmAtEpochSecond = now / 1000 - 1)),
-            original.copy(offline = true),
-            original.copy(loading = true),
-            original.copy(nextAlarm = null),
-        )
-        ineligible.forEach { value ->
-            compose.runOnIdle { state.value = value }
-            compose.onNodeWithTag("home_confirm_alarm").assertDoesNotExist()
-            assertPinned("home_routine")
-            assertPinned("home_add_event")
-        }
+    @Test fun homeFabOpensAddEventDirectlyWithoutRoutine() {
+        var added = 0
+        compose.setContent { CompactViewport { Home(homeState(), onRoutine = null, onAdd = { added++ }) } }
+        compose.onNodeWithTag("home_fab").performClick()
+        assertEquals(1, added)
+        compose.onNodeWithTag("home_routine").assertDoesNotExist()
+        compose.onNodeWithTag("home_fab_scrim").assertDoesNotExist()
     }
 
-    @Test fun homeConfirmationIsDisabledWhileItsRequestIsPending() {
-        compose.setContent { CompactViewport { Home(homeState(), busy = 1) } }
-        assertPinned("home_confirm_alarm")
-        compose.onNodeWithTag("home_confirm_alarm").assertIsNotEnabled()
-        compose.onNodeWithTag("home_routine").assertIsEnabled()
+    @Test fun homeStillShowsTheNextAlarmWithoutTheConfirmButton() {
+        compose.setContent { CompactViewport { Home(homeState()) } }
+        compose.onNodeWithTag("next_alarm").assertExists()
+        compose.onNodeWithTag("home_confirm_alarm").assertDoesNotExist()
     }
 
     // Partly AI-generated (Claude) — 알파 피드백 12-01 "아래 2개 버튼 빼고 일정 수정 포함 4개 버튼으로"

@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -454,7 +456,7 @@ internal fun JitTimeWheelSheet(
  *
  * @param confirmEnabled 꺼지면 [확인] 이 흐려지고 눌리지 않는다(준비 시간: 값이 없을 때 한 번 굴리기 전)
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun WheelSheetFrame(
     title: String,
@@ -482,7 +484,7 @@ internal fun WheelSheetFrame(
                     .background(JitColor.Track),
             )
         },
-        modifier = Modifier.testTag(tag),
+        modifier = Modifier.testTag(tag).semantics { testTagsAsResourceId = true },
     ) {
         Column(
             modifier = Modifier

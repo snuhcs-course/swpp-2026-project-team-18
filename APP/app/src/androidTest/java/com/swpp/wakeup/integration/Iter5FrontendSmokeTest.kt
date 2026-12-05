@@ -54,16 +54,10 @@ class Iter5FrontendSmokeTest {
         capture("homes-large-font")
     }
 
-    @Test fun tripIndexOpensTheAlarmDetailWhereProgressAndArrivalLive() {
+    @Test fun alarmDetailOwnsTripProgressAndArrival() {
         val now = System.currentTimeMillis()
-        val today = java.time.LocalDate.now()
         val a = com.swpp.wakeup.sensing.GeoPoint(37.48, 126.95)
         val b = com.swpp.wakeup.sensing.GeoPoint(37.46, 126.95)
-        val event = com.swpp.wakeup.domain.model.UpcomingEvent(
-            id = 1, startTime = "09:00", dayLabel = "금", title = "자료구조", placeAndRoute = "서울대 · 도보",
-            alarmAt = "7:40", onTimeProbability = null, tag = null, planStatus = "ok", planStatusLabel = null,
-            startAtEpochSecond = now / 1000 + 3600, startDate = today, alarmOn = true,
-        )
         val dto = Gson().fromJson("""{"id":1,"title":"자료구조","start_at":"2030-12-04T09:00:00+09:00",
             "alarm_plan":{"status":"ok","alarm_at":"2030-12-04T07:40:00+09:00","prep_minutes":28,"travel_minutes":40,"buffer_minutes":10}}""", EventDto::class.java)
         val plan = EventRepository(FakeEventsApi(), FakeProfileApi()).planFrom(dto)!!.copy(
@@ -75,39 +69,20 @@ class Iter5FrontendSmokeTest {
             phase = com.swpp.wakeup.sensing.TripGeofence.Phase.IN_TRANSIT, movingSinceMillis = now - 600_000,
         )
         var arrived = false
-        val opened = androidx.compose.runtime.mutableStateOf(false)
-        var segmentsRequested = 0
         compose.setContent { JitTheme {
-            // P18 (Schedule row124) supersedes the earlier duplicated trip-tab
-            // progress UI: the tab indexes the journey, detail owns its actions.
-            if (opened.value) {
-                AlarmDecisionScreen(
-                    plan = plan, onBack = { opened.value = false }, onChangeRisk = {}, onEditBlocks = {}, onDelete = {},
-                    stage = com.swpp.wakeup.domain.model.TripStage.IN_TRANSIT,
-                    progress = com.swpp.wakeup.domain.model.RouteProgress.ofJourney(plan.routePath, a, b, live.point),
-                    nickname = "검토 사용자", initials = "검토", onArrive = { arrived = true },
-                )
-            } else {
-            com.swpp.wakeup.ui.trip.TripTabScreen(
-                event = event, hasEvents = true, today = today, trip = HomeViewModel.TripTabState(eventId = 1, plan = plan),
-                segments = null, inTransit = true, onOpenEvent = { id -> assertEquals(1L, id); opened.value = true }, onChangeRoute = {}, onAddEvent = {},
-                onNeedSegments = { _, _ -> segmentsRequested++ }, onRetry = {}, live = live, homePoint = a, nickname = "검토 사용자", initials = "검토",
-                onArrive = { arrived = true },
+            // 이동 탭은 12-05 에 뺐다. 이동 진행 · 도착은 ④ 알람 상세에 있다.
+            AlarmDecisionScreen(
+                plan = plan, onBack = {}, onChangeRisk = {}, onEditBlocks = {}, onDelete = {},
+                stage = com.swpp.wakeup.domain.model.TripStage.IN_TRANSIT,
+                progress = com.swpp.wakeup.domain.model.RouteProgress.ofJourney(plan.routePath, a, b, live.point),
+                nickname = "검토 사용자", initials = "검토", onArrive = { arrived = true },
             )
-            }
         } }
-        compose.onNodeWithTag("trip_status").assertDoesNotExist()
-        compose.onNodeWithTag("trip_arrive").assertDoesNotExist()
-        compose.onNodeWithTag("trip_open_details").performScrollTo().assertIsDisplayed()
-        assertEquals(0, segmentsRequested)
-        capture("trip-index")
-        compose.onNodeWithTag("trip_open_details").performClick()
         compose.onNodeWithTag("trip_status").assertExists()
         compose.onNodeWithTag("trip_arrive").performScrollTo().assertHeightIsAtLeast(48.dp)
         capture("trip-progress")
         compose.onNodeWithTag("trip_arrive").performClick()
         assertTrue(arrived)
-        assertTrue(opened.value)
     }
 
     @Test fun notificationBannerHasActionAndMinimumTouchArea() {
