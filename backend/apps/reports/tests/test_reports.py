@@ -294,7 +294,9 @@ class TestCalibration:
     def test_weekly_judged_count_matches_the_verdict(self, user, place):
         """계획(τ) 없는 도착은 목표 판정 · 확률 판정 어디에도 세지 않는다(같은 수, 리뷰)."""
         start, _ = services.week_bounds(timezone.localdate() - timedelta(days=14))
-        monday_ago = (timezone.localdate() - timezone.localtime(start).date()).days
+        # make_past_event 는 UTC 날짜에서 days_ago 를 뺀다. 한국 0~9시(UTC 는 전날)에 localdate 로 세면
+        # 하루 밀려 월요일 일정이 지난주 일요일로 간다(12-06 CI). 같은 UTC 날짜로 센다.
+        monday_ago = (timezone.now().date() - timezone.localtime(start).date()).days
         for offset, tau in enumerate((0.90, 0.90, None)):
             arrive_early(make_past_event(user, place, days_ago=monday_ago - offset, tau=tau))
 
