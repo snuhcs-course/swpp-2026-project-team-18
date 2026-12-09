@@ -100,23 +100,21 @@ class Iter5FrontendSmokeTest {
         assertTrue(opened)
     }
 
-    @Test fun alarmShowsUnknownProbabilityAndConfirmAction() {
+    @Test fun alarmShowsUnknownProbabilityWithoutConfirmButton() {
         val event = Gson().fromJson("""{"id":1,"title":"자료구조","start_at":"2030-12-04T09:00:00+09:00","alarm_on":true,
             "place":{"name":"서울대","lat":37.46,"lng":126.95},"alarm_plan":{"status":"ok","alarm_at":"2030-12-04T07:40:00+09:00",
             "prep_minutes":28,"travel_minutes":42,"buffer_minutes":10,"alarm_confirmed":false}}""", EventDto::class.java)
         val plan = EventRepository(FakeEventsApi(), FakeProfileApi()).planFrom(event)!!
-        var confirmed = false
         compose.setContent { JitTheme {
             AlarmDecisionScreen(plan = plan, onBack = {}, onChangeRisk = {}, onEditBlocks = {}, onDelete = {}, serverSupportsConfirm = true,
-                nowMillis = java.time.OffsetDateTime.parse("2030-12-03T23:00:00+09:00").toInstant().toEpochMilli(),
-                onConfirmAlarm = { confirmed = true })
+                nowMillis = java.time.OffsetDateTime.parse("2030-12-03T23:00:00+09:00").toInstant().toEpochMilli())
         } }
         compose.onNodeWithTag("plan_probability_reason").performScrollTo().assertExists()
         compose.onNodeWithTag("plan_probability").assertDoesNotExist()
-        compose.onNodeWithTag("plan_confirm_alarm").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        capture("alarm-confirm")
-        compose.onNodeWithTag("plan_confirm_alarm").performClick()
-        assertTrue(confirmed)
+        // [이 알람 확인] 은 뺐다(12-09 사용자). 확인 전 알람이어도 상세에는 버튼이 없다
+        compose.onNodeWithTag("plan_confirm_alarm").assertDoesNotExist()
+        compose.onNodeWithText("이 알람 확인").assertDoesNotExist()
+        capture("alarm-unknown-probability")
     }
 
     @Test fun savedHomeRenameKeepsInputAndSavesLabel() {

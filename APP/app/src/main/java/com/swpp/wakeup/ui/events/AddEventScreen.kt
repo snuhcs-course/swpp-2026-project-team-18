@@ -17,7 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -1296,44 +1294,43 @@ private fun ArrivalTimeField(hour: Int, minute: Int, picked: Boolean, enabled: B
 }
 
 // Partly AI-generated (Claude)
-/** 작은 요일 알약은 유지하고 48dp 터치 영역을 확보한다. 좁으면 다음 줄로 감싼다. */
+/**
+ * 요일 일곱 칸을 늘 한 줄에 둔다(12-09 사용자: 11-28 에 48dp 고정 폭 FlowRow 로 바뀐 뒤 두 줄로 접혔다).
+ * 라벨을 위로 올려 줄 전체 폭을 쓰고, 칸은 폭을 똑같이 나눈다. 360dp 에서 칸 하나가 약 44dp, 높이는 48dp 다.
+ */
 @Composable
 private fun RepeatDaysRow(selected: Set<Int>, onToggle: (Int) -> Unit, enabled: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        JitLabeledRow("반복 요일") {
-            FlowRow(
-                Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                DAY_NAMES.forEachIndexed { index, name ->
-                    val on = index in selected
+        Text("반복 요일", color = JitColor.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Row(Modifier.fillMaxWidth().testTag("repeat_days"), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            DAY_NAMES.forEachIndexed { index, name ->
+                val on = index in selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .testTag("repeat_day_$index")
+                        .toggleable(value = on, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle(index) }),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Box(
-                        modifier = Modifier
-                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        Modifier.size(36.dp)
                             .clip(RoundedCornerShape(percent = 50))
-                            .testTag("repeat_day_$index")
-                            .toggleable(value = on, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle(index) }),
+                            .background(if (on) JitColor.Accent else JitColor.Surface2),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            Modifier.sizeIn(minWidth = 32.dp, minHeight = 32.dp)
-                                .clip(RoundedCornerShape(percent = 50))
-                                .background(if (on) JitColor.Accent else JitColor.Surface2),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = name,
-                                color = when {
-                                    on -> JitColor.Bg
-                                    enabled -> JitColor.TextPrimary
-                                    else -> JitColor.Track
-                                },
-                                fontSize = 13.sp,
-                                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
-                            )
-                        }
+                        Text(
+                            text = name,
+                            color = when {
+                                on -> JitColor.Bg
+                                enabled -> JitColor.TextPrimary
+                                else -> JitColor.Track
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
@@ -1344,7 +1341,7 @@ private fun RepeatDaysRow(selected: Set<Int>, onToggle: (Int) -> Unit, enabled: 
                 color = JitColor.Accent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 72.dp).testTag("repeat_summary"),
+                modifier = Modifier.testTag("repeat_summary"),
             )
         }
     }

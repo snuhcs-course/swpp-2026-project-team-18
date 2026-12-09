@@ -122,12 +122,12 @@ class Iter5PinnedActionsTest {
     @Composable
     private fun Alarm(
         value: AlarmPlanView?, supported: Boolean = true, editBusy: Boolean = false, confirmBusy: Boolean = false,
-        onConfirm: () -> Unit = {}, onChange: () -> Unit = {}, onEdit: () -> Unit = {},
+        onChange: () -> Unit = {}, onEdit: () -> Unit = {},
     ) {
         AlarmDecisionScreen(
             plan = value, onBack = {}, onChangeRisk = onChange, onEditBlocks = {}, onDelete = {},
             onEdit = onEdit, editBusy = editBusy, confirmBusy = confirmBusy,
-            serverSupportsConfirm = supported, onConfirmAlarm = onConfirm, nowMillis = now,
+            serverSupportsConfirm = supported, nowMillis = now,
         )
     }
 
@@ -189,17 +189,17 @@ class Iter5PinnedActionsTest {
     }
 
     // Partly AI-generated (Claude) — 알파 피드백 12-01 "아래 2개 버튼 빼고 일정 수정 포함 4개 버튼으로"
-    @Test fun alarmCardOwnsChangeAndConfirmAndTheFourTilesIncludeEdit() {
+    @Test fun alarmCardOwnsChangeAndTheFourTilesIncludeEdit() {
         val calls = mutableListOf<String>()
         val busy = mutableStateOf(false)
         val value = plan()
         compose.setContent { CompactViewport {
-            Alarm(value, editBusy = busy.value, onConfirm = { calls += "confirm" },
+            Alarm(value, editBusy = busy.value,
                 onChange = { calls += "change" }, onEdit = { calls += "edit" })
         } }
 
         compose.onNodeWithTag("plan_actions").assertDoesNotExist()
-        listOf("plan_confirm_alarm", "risk_entry").forEach { tag ->
+        listOf("risk_entry").forEach { tag ->
             compose.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag("plan_alarm_card"))).assertExists()
             compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
             assertTouchHeight(tag)
@@ -220,7 +220,7 @@ class Iter5PinnedActionsTest {
         }
         listOf("일정 수정", "준비 항목", "안 가요", "일정 삭제").forEach(::assertLabelFits)
         compose.onNodeWithTag("event_edit").assertIsEnabled().performClick()
-        assertEquals(listOf("confirm", "change", "edit"), calls)
+        assertEquals(listOf("change", "edit"), calls)
         capture("alarm-card-actions-and-tiles")
 
         compose.runOnIdle { busy.value = true }
@@ -228,12 +228,14 @@ class Iter5PinnedActionsTest {
         assertLabelFits("불러오는 중…")
     }
 
-    @Test fun alarmConfirmationNeedsAComputedFutureEnabledUnconfirmedPlan() {
+    // [이 알람 확인] 은 뺐다(12-09 사용자: 용도를 알기 어렵다). 확인 전 · 미래 · 켜진 알람에도 나오지 않는다
+    @Test fun alarmDetailNeverShowsTheConfirmButton() {
         val original = plan()
         val value = mutableStateOf<AlarmPlanView?>(original)
         val supported = mutableStateOf(true)
         compose.setContent { CompactViewport { Alarm(value.value, supported = supported.value) } }
-        compose.onNodeWithTag("plan_confirm_alarm").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("plan_alarm_card").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("plan_confirm_alarm").assertDoesNotExist()
 
         listOf(
             original.copy(alarmConfirmed = null), original.copy(alarmConfirmed = true),
@@ -249,16 +251,16 @@ class Iter5PinnedActionsTest {
         compose.onNodeWithTag("plan_confirm_alarm").assertDoesNotExist()
     }
 
-    @Test fun metricBoxesKeepActualAmountsAndMeasuredOrFixedSources() {
+    @Test fun metricBoxesKeepActualAmountsWithoutSourceLines() {
         val value = mutableStateOf(plan())
         compose.setContent { CompactViewport { Alarm(value.value) } }
 
         compose.onNodeWithTag("plan_metric_PREP").performScrollTo().assertIsDisplayed()
-            .assertTextContains("30분").assertTextContains("측정 · 준비 기록")
+            .assertTextContains("30분")
         compose.onNodeWithTag("plan_metric_TRAVEL").assertTextContains("40분")
-            .assertTextContains("고정 예상 · 기록 12회로 보정")
         compose.onNodeWithTag("plan_metric_BUFFER").assertTextContains("10분")
-            .assertTextContains("고정 · 기본 여유")
+        // 근거 줄은 뺐다(12-09 사용자: 상자가 위아래로 길다)
+        compose.onNodeWithText("고정 예상 · 기록 12회로 보정").assertDoesNotExist()
         compose.onNodeWithTag("plan_probability").assertDoesNotExist()
         compose.onNodeWithTag("plan_probability_reason").assertExists()
         capture("alarm-source-boxes")

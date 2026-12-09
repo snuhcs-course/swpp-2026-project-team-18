@@ -128,10 +128,13 @@ class Iter5FormActionsTest {
     @Test fun formControlsKeep48DpTargetsWithLargeText() {
         compose.setContent { CompactViewport { Form(ready()) } }
 
-        (0..6).forEach { index ->
+        // 요일 일곱 칸은 한 줄에 둔다(12-09 사용자). 360dp 에서 폭 48 일곱 개는 안 들어가므로 높이 48 · 폭 44 이상이다
+        val tops = (0..6).map { index ->
             compose.onNodeWithTag("repeat_day_$index").performScrollTo()
-                .assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+                .assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(44.dp)
+                .getUnclippedBoundsInRoot().top.value
         }
+        tops.forEach { assertEquals("weekdays stay on one row", tops[0], it, .5f) }
         compose.onNodeWithTag("tag_picker").performScrollTo()
             .assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         compose.onNodeWithTag("event_submit").assertIsDisplayed()

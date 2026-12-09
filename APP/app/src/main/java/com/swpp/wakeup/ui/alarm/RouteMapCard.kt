@@ -302,38 +302,8 @@ fun RouteMapCard(
             }
         }
 
-        // 보라 선의 뜻을 밝히는 줄. 선 견본을 앞에 두어 어느 선을 말하는지 잇는다.
-        //
-        // 이동 중이면 문구가 "여기서부터" 로 시작한다. 출발지 기준 대안과 같은
-        // 자리에 같은 색으로 나오므로, 기준점을 글씨가 말해야 한다.
-        if (state.hasAltPath) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LineSwatch()
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = state.altSummary.orEmpty(),
-                    color = JitColor.Purple,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
+        // 보라 선 아래의 "9호선 → 2호선 · 4분 빠름" 줄은 뺐다(12-09 사용자: 위의 더 빠른 경로 카드와 같은 말이다).
     }
-}
-
-/** 지도의 보라 실선과 같은 모양의 작은 견본. */
-@Composable
-private fun LineSwatch() {
-    Box(
-        Modifier
-            .width(16.dp)
-            .height(3.dp)
-            .clip(RoundedCornerShape(1.5.dp))
-            .background(JitColor.Purple)
-    )
 }
 
 private fun formatKm(meters: Int): String =

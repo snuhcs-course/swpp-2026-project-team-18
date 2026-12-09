@@ -92,7 +92,6 @@ class AlarmDecisionScreenTest {
                     onDelete = { calls += "delete" },
                     onEdit = { calls += "edit" },
                     serverSupportsConfirm = supportsConfirm,
-                    onConfirmAlarm = { calls += "confirm" },
                 )
             }
         }
@@ -147,7 +146,7 @@ class AlarmDecisionScreenTest {
     }
 
     @Test
-    fun `재계산한 알람을 상세 화면에서 확인한다`() {
+    fun `확인 전 알람에도 상세 화면에 확인 버튼이 없다`() {
         val unconfirmed = computedPlan.replace("\"status\":\"ok\"", "\"status\":\"ok\",\"alarm_confirmed\":false")
         show(planFrom(eventJson(unconfirmed)), supportsConfirm = true)
 
@@ -155,8 +154,11 @@ class AlarmDecisionScreenTest {
         compose.onNodeWithTag("plan_alarm_status").assertDoesNotExist()
         compose.onNodeWithText("오전 7:00에 알람이 울려요").assertDoesNotExist()
         compose.onNodeWithText("이 시각으로 알람 맞추기").assertDoesNotExist()
-        compose.onNodeWithTag("plan_confirm_alarm").assertIsDisplayed().performClick()
-        assertEquals(listOf("confirm"), calls)
+        // [이 알람 확인] 은 뺐다(12-09 사용자)
+        compose.onNodeWithTag("plan_confirm_alarm").assertDoesNotExist()
+        compose.onNodeWithText("이 알람 확인").assertDoesNotExist()
+        compose.onNodeWithText("아직 알람을 확인하지 않았어요").assertDoesNotExist()
+        assertTrue(calls.isEmpty())
     }
 
     @Test

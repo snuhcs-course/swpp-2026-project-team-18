@@ -1131,9 +1131,6 @@ private fun MainHost(
                             supported = RecurrenceScope.alarmSupported(ServerWarmup.serverVersion),
                         ),
                         onRevertAlarmScoped = { viewModel.revertAlarmFromPlan(route.eventId, it) },
-                        onConfirmAlarm = {
-                            viewModel.confirmAlarm(route.eventId, plan?.alarmAtMillis?.let { java.time.Instant.ofEpochMilli(it).toString() })
-                        },
                         recomputeBusy = state.recomputeBusyId == route.eventId,
                         modifier = Modifier.padding(innerPadding),
                         nickname = state.nickname,

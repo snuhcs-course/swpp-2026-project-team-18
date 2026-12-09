@@ -198,8 +198,6 @@ fun AlarmDecisionScreen(
     alarmScopes: List<EventScope> = emptyList(),
     /** 되돌리기 시트에서 고른 범위로 되돌린다 */
     onRevertAlarmScoped: (EventScope) -> Unit = {},
-    /** ④에서도 다시 계산된 시각을 확인해요(I5-05). */
-    onConfirmAlarm: () -> Unit = {},
     /** 남은 시간을 셀 지금 시각. 테스트가 고정한다 */
     nowMillis: Long = System.currentTimeMillis(),
     routeSegments: com.swpp.wakeup.domain.model.RouteSegments? = null,
@@ -309,10 +307,6 @@ fun AlarmDecisionScreen(
                     canRevert = serverSupportsConfirm && !confirmBusy,
                     // 반복 회차면 "이 일정만 / 이후 일정 모두" 를 먼저 묻는다.
                     onRevert = { if (alarmScopes.isNotEmpty()) askRevertScope = true else onRevertAlarm() },
-                    onConfirm = onConfirmAlarm,
-                    confirmBusy = confirmBusy,
-                    // [이 알람 확인] 도 카드 안에 둔다. 아직 울리지 않은 알람만 확인할 수 있다(I5-05).
-                    canConfirm = serverSupportsConfirm && (plan.alarmAtMillis ?: Long.MIN_VALUE) > nowMillis,
                     riskOptions = riskOptions,
                 )
             }
@@ -592,9 +586,6 @@ private fun AlarmCard(
     onProbabilityClick: (() -> Unit)?,
     canRevert: Boolean,
     onRevert: () -> Unit,
-    onConfirm: () -> Unit,
-    confirmBusy: Boolean,
-    canConfirm: Boolean,
     riskOptions: RiskOptionsView? = null,
 ) {
     val shape = RoundedCornerShape(JitRadius.Card)
@@ -679,15 +670,8 @@ private fun AlarmCard(
                 }
             }
         }
-        if (canConfirm && !plan.skipped && plan.alarmOn && !plan.alarmPassed && plan.alarmConfirmed == false) {
-            Text("아직 알람을 확인하지 않았어요", color = JitColor.TextSecondary, fontSize = 12.sp)
-            com.swpp.wakeup.ui.common.JitPrimaryButton(
-                label = "이 알람 확인",
-                onClick = onConfirm,
-                loading = confirmBusy,
-                modifier = Modifier.testTag("plan_confirm_alarm"),
-            )
-        }
+        // [이 알람 확인] 버튼은 뺐다(12-09 사용자: 용도를 알기 어렵다). 확인은 알람 확인 시트 · 시각 직접 정하기 ·
+        // 제안 답에서만 생긴다. 확인하지 않은 알람도 그대로 울리고, 추천이 바뀌면 조용히 따라간다.
 
         // 직접 정한 시각: 추천과의 차이 + [추천 시각으로 되돌리기](주황 글자, 꽉 찬 버튼 아님)
         if (plan.userAlarm) {
@@ -830,11 +814,8 @@ private fun WhyCard(plan: AlarmPlanView, onInfo: (() -> Unit)?) {
 }
 
 /**
- * Same source and amount in both default and large-text layouts.
- *
- * 근거 글은 [SOURCE_LINES_ROW](세로로 쌓으면 [SOURCE_LINES_STACKED]) 줄 자리를 늘 잡는다 — "고정 · 기본 여유" 와
- * "고정 예상 · 기록 12회로 보정" 이 같은 크기의 상자에 들어간다. 더 길면 줄이 늘지만 한 줄의 상자는 함께 늘어 옆 상자의
- * 자리는 그대로다. 이름은 [labelLines] 줄 자리를 잡는다(같은 줄의 상자끼리 같은 값).
+ * 이름 · 분만 담은 납작한 상자(12-09). 기본 · 큰 글자 배치 모두 같은 내용이다.
+ * 이름은 [labelLines] 줄 자리를 잡는다(같은 줄의 상자끼리 같은 값) — 분 숫자가 같은 높이에 온다.
  */
 @Composable
 private fun EvidenceMetric(source: PlanRow, modifier: Modifier, horizontal: Boolean = false, labelLines: Int = 1) {
@@ -861,11 +842,8 @@ private fun EvidenceMetric(source: PlanRow, modifier: Modifier, horizontal: Bool
             Text(com.swpp.wakeup.domain.model.AlarmTimeChoice.minutesLabel(source.minutes),
                 color = JitColor.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        Text(
-            source.sourceLabel ?: "근거를 확인하고 있어요", color = JitColor.TextSecondary, fontSize = 12.sp,
-            style = wordWrapped(balanced = false),
-            minLines = if (horizontal) SOURCE_LINES_STACKED else SOURCE_LINES_ROW,
-        )
+        // 근거 글("고정 예상 · 기록 20회로 보정")은 뺐다(12-09 사용자: 좁은 상자에서 3줄로 접혀 위아래로 길다).
+        // 상자는 이름과 분만 둔다. 계산 방법은 카드 오른쪽 위 i 의 도움말이 설명한다.
     }
 }
 
@@ -902,10 +880,6 @@ private val METRIC_LINE_GAP = 2.dp
 /** 근거 상자의 이름 글자 크기와 최대 줄 수 */
 private const val METRIC_LABEL_SP = 12
 private const val METRIC_LABEL_MAX_LINES = 2
-
-/** 근거 글이 늘 잡는 줄 수. 지금 문구("측정 · 준비 기록" ~ "고정 예상 · 기록 12회로 보정")가 360dp 에서 이 안에 든다 */
-private const val SOURCE_LINES_ROW = 3
-private const val SOURCE_LINES_STACKED = 2
 
 /**
  * 눈금 줄: 시각(위) · 이름(아래). 기상은 왼쪽 끝, 시작은 오른쪽 끝, 출발 · 도착은 경계에 오른쪽 정렬.

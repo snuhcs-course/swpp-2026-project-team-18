@@ -117,15 +117,18 @@ fun JitFieldCard(
             .then(if (borderColor != null) Modifier.border(1.5.dp, borderColor, shape) else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(label, color = JitColor.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        // 줄 높이를 글자에 맞춘다(12-09 사용자: 칸이 위아래로 길다). 기본 본문 스타일의 줄 높이 24sp 를 그대로 받으면
+        // 12sp 라벨 · 15sp 값이 각각 24sp 줄을 차지해 Figma 높이 59 를 넘어 80dp 가까이 됐다.
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, color = JitColor.TextSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             Text(
                 text = value,
                 color = if (enabled) valueColor else JitColor.Track,
                 fontSize = 15.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
