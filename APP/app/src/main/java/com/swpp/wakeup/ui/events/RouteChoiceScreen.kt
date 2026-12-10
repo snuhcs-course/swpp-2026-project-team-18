@@ -2,6 +2,13 @@ package com.swpp.wakeup.ui.events
 
 import com.swpp.wakeup.ui.common.LineIcons
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import com.swpp.wakeup.ui.common.JitRetryButton
@@ -234,6 +241,7 @@ fun RouteChoiceScreen(
                             },
                             arriveBy = arriveBy,
                             destination = choice.destination,
+                            origin = choice.originLabel,
                             onPreview = if (previewable) ({ onPreview(option.key) }) else null,
                             caption = choice.preferredCaption?.takeIf { option.key == choice.preferredKey },
                             recommendNote = choice.recommendedNoteFor(option.key),
@@ -520,6 +528,8 @@ private fun RouteCard(
     onClick: () -> Unit,
     arriveBy: java.time.LocalDateTime?,
     destination: String,
+    /** 타임라인 첫 행에 쓸 출발지 이름. "집" */
+    origin: String,
     /** 지도 미리보기를 연다. null 이면 좌표가 없어 "지도로 보기" 를 달지 않는다 */
     onPreview: (() -> Unit)? = null,
     /** 기본으로 고른 이유. "지난번에 고른 경로". 없으면 그리지 않는다 */
@@ -636,8 +646,15 @@ private fun RouteCard(
                     Text(it, color = JitColor.TextSecondary, fontSize = 12.sp)
                 }
             }
-            val steps = RouteChoiceLogic.steps(option)
-            if (steps.isNotEmpty()) StepList(steps, destination)
+            // 어디서 타고 어디서 갈아타는지(베타 피드백 12-10). 고른 카드는 세로 타임라인, 나머지는 한 줄.
+            // 정류장 이름을 주지 않는 구버전 서버면 예전 구간 목록으로 그린다.
+            val timeline = if (selected) RouteChoiceLogic.stopTimeline(option, origin, destination) else emptyList()
+            val summary = if (selected) null else RouteChoiceLogic.boardingSummary(option)
+            when {
+                timeline.isNotEmpty() -> StopTimeline(timeline)
+                summary != null -> BoardingSummary(summary, Modifier.testTag("route_boarding_${option.key}"))
+                else -> RouteChoiceLogic.steps(option).takeIf { it.isNotEmpty() }?.let { StepList(it, destination) }
+            }
         }
         onPreview?.let { open ->
             Text(
@@ -752,6 +769,110 @@ private fun StepList(steps: List<RouteChoiceLogic.Step>, destination: String) {
             Text("$destination 도착", color = JitColor.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
+}
+
+// AI-generated (Claude)
+/**
+ * 고른 카드의 정류장 타임라인(안 C, 12-10). 왼쪽 세로선: 탄 구간은 노선색 실선, 걷는 구간은 회색 점선.
+ * 승차 행에 노선 칩(대체 버스 포함)과 "6정거장 · 12분". 실시간 도착은 넣지 않는다(사용자 12-10).
+ */
+@Composable
+private fun StopTimeline(rows: List<RouteChoiceLogic.StopRow>) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("route_timeline")) {
+        var rideColor: Color? = null
+        rows.forEachIndexed { i, row ->
+            val node = when (row.kind) {
+                RouteChoiceLogic.StopKind.BOARD -> Color(SegmentPalette.fill(row.ride!!)).also { rideColor = it }
+                RouteChoiceLogic.StopKind.ALIGHT -> rideColor ?: JitColor.TextSecondary
+                else -> JitColor.TextSecondary
+            }
+            // 이 행 아래로 이어지는 선: 승차 뒤는 탄 구간(실선), 그 밖은 걷는 구간(점선). 마지막 행은 선이 없다.
+            val solid = row.kind == RouteChoiceLogic.StopKind.BOARD
+            val last = i == rows.lastIndex
+            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(24.dp).fillMaxHeight(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 3.dp)
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(if (row.kind == RouteChoiceLogic.StopKind.END) node else JitColor.Bg)
+                            .border(3.dp, node, CircleShape),
+                    )
+                    if (!last) {
+                        if (solid) {
+                            Box(Modifier.width(4.dp).weight(1f).background(node))
+                        } else {
+                            DottedLine(Modifier.width(2.dp).weight(1f))
+                        }
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    modifier = Modifier.weight(1f).padding(bottom = if (last) 0.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (row.kind == RouteChoiceLogic.StopKind.TRANSFER) {
+                            Text("환승 · ", color = JitColor.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(row.name, color = JitColor.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        val tag = when (row.kind) {
+                            RouteChoiceLogic.StopKind.BOARD -> "승차"
+                            RouteChoiceLogic.StopKind.ALIGHT -> "하차"
+                            else -> null
+                        }
+                        tag?.let {
+                            Spacer(Modifier.width(4.dp))
+                            Text(it, color = JitColor.TextSecondary, fontSize = 12.sp)
+                        }
+                    }
+                    row.ride?.let { ride ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.padding(end = 2.dp)) { TransitLineChips(ride) }
+                            row.rideSub?.let {
+                                Spacer(Modifier.width(6.dp))
+                                Text(it, color = JitColor.TextSecondary, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    row.sub?.let { Text(it, color = JitColor.TextSecondary, fontSize = 12.sp) }
+                }
+            }
+        }
+    }
+}
+
+/** 걷는 구간 세로 점선 */
+@Composable
+private fun DottedLine(modifier: Modifier) {
+    val color = JitColor.TextSecondary
+    Canvas(modifier = modifier) {
+        drawLine(
+            color = color,
+            start = Offset(size.width / 2, 0f),
+            end = Offset(size.width / 2, size.height),
+            strokeWidth = size.width,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())),
+        )
+    }
+}
+
+// AI-generated (Claude)
+/** 고르지 않은 카드의 한 줄: "**관악구청**에서 승차 · **서울대입구역** 환승". 정류장 이름만 굵게 */
+@Composable
+private fun BoardingSummary(parts: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    val text = buildAnnotatedString {
+        parts.forEachIndexed { i, (name, rest) ->
+            if (i > 0) append(" · ")
+            withStyle(SpanStyle(color = JitColor.TextPrimary, fontWeight = FontWeight.SemiBold)) { append(name) }
+            append(rest)
+        }
+    }
+    Text(text, color = JitColor.TextSecondary, fontSize = 12.sp, modifier = modifier)
 }
 
 @Composable

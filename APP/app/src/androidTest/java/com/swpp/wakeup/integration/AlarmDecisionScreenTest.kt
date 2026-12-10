@@ -112,10 +112,10 @@ class AlarmDecisionScreenTest {
 
         compose.onNodeWithText("왜 오전 7:00인가요?").performScrollTo()
         compose.onNodeWithTag("plan_metric_PREP").assertTextContains("30분")
-            .assertTextContains("고정 · 설정한 준비 시간")
         compose.onNodeWithTag("plan_metric_TRAVEL").assertTextContains("40분")
         compose.onNodeWithTag("plan_metric_BUFFER").assertTextContains("10분")
-            .assertTextContains("고정 · 기본 여유")
+        // 근거 줄은 상자에서 뺐다(12-09 사용자: 상자가 위아래로 길다)
+        compose.onNodeWithText("고정 · 설정한 준비 시간").assertDoesNotExist()
         // 내부 말은 이 화면에서 뺐다
         compose.onNodeWithText("적용 τ", substring = true).assertDoesNotExist()
     }

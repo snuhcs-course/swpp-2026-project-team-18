@@ -181,6 +181,99 @@ internal object RouteChoiceLogic {
         Step(s, lineName(s), "$how · ${minutes(s.seconds)}분 탑승")
     }
 
+    // ---------------------------------------------------------------- 승차 · 환승 정류장 (베타 피드백 12-10)
+    // AI-generated (Claude)
+    //
+    // 베타 테스터: "무엇을 타야 하는지만 나오고 어디서 타서 어디서 갈아타는지는 안 나온다." 정류장 이름은 이미
+    // 구간마다 `stops` 로 내려온다(첫 항목 승차, 마지막 하차). 고른 카드는 세로 타임라인으로, 나머지 카드는 한 줄로 보인다.
+    // 실시간 도착은 이 화면에 넣지 않는다(사용자 12-10).
+
+    /** 타임라인 한 행의 종류 */
+    enum class StopKind { START, BOARD, ALIGHT, TRANSFER, END }
+
+    /**
+     * 고른 카드의 타임라인 한 행.
+     * [sub] 는 이름 아래 회색 글자("도보 4분"), [ride] 와 [rideSub] 는 승차 행에만 있다(노선 칩 + "6정거장 · 12분").
+     */
+    data class StopRow(
+        val kind: StopKind,
+        val name: String,
+        val sub: String? = null,
+        val ride: RouteSegment? = null,
+        val rideSub: String? = null,
+    )
+
+    /** 지하철역은 "신림" 처럼 오기도 한다. "신림역" 으로 맞춘다. 버스 정류장은 그대로 */
+    fun stopName(raw: String, ride: RouteSegment): String {
+        val name = raw.trim()
+        return if (ride.kind == RouteSegment.Kind.SUBWAY && name.isNotEmpty() && !name.endsWith("역")) "${name}역" else name
+    }
+
+    /**
+     * 지나는 정거장 수. 지하철은 승·하차역만 와도 2개라 1정거장으로 센다. 버스는 승·하차 두 곳만 오는 응답과 구별할 수
+     * 없어서 중간 정류장이 하나라도 있을 때만 센다(틀린 "1정거장" 을 쓰지 않는다). 모르면 null.
+     */
+    fun stopCount(ride: RouteSegment): Int? {
+        val n = ride.stops.size
+        return when {
+            ride.kind == RouteSegment.Kind.SUBWAY && n >= 2 -> n - 1
+            n >= 3 -> n - 1
+            else -> null
+        }
+    }
+
+    /** 정류장 이름이 있는 탄 구간들. 하나라도 이름이 없으면 null — 그때는 예전 구간 목록으로 그린다 */
+    private fun ridesWithStops(option: RouteOption): List<RouteSegment>? =
+        rides(option).takeIf { r -> r.isNotEmpty() && r.all { s -> s.stops.any { it.isNotBlank() } } }
+
+    /** 도보 합계(분, 반올림). [0] 은 첫 승차 전, [i] 는 i 번째 하차 뒤. 대기는 넣지 않는다 */
+    private fun walkBuckets(option: RouteOption, rideCount: Int): IntArray {
+        val seconds = IntArray(rideCount + 1)
+        var seen = 0
+        option.segments.items.forEach { s ->
+            when (s.kind) {
+                RouteSegment.Kind.BUS, RouteSegment.Kind.SUBWAY -> seen++
+                RouteSegment.Kind.WALK -> seconds[minOf(seen, rideCount)] += s.seconds
+                else -> Unit
+            }
+        }
+        return IntArray(seconds.size) { if (seconds[it] > 0) minutes(seconds[it]) else 0 }
+    }
+
+    private fun walkLabel(min: Int): String? = if (min > 0) "도보 ${min}분" else null
+
+    /**
+     * 고른 카드의 타임라인: 출발 → (승차 → 하차) → 환승 → (승차 → 하차) … → 도착.
+     * 정류장 이름이 없는 구간이 있으면 빈 목록이다(구버전 서버).
+     */
+    fun stopTimeline(option: RouteOption, origin: String, destination: String): List<StopRow> {
+        val rides = ridesWithStops(option) ?: return emptyList()
+        val walks = walkBuckets(option, rides.size)
+        return buildList {
+            add(StopRow(StopKind.START, "$origin 출발", walkLabel(walks[0])))
+            rides.forEachIndexed { i, ride ->
+                val board = stopName(ride.stops.first { it.isNotBlank() }, ride)
+                if (i > 0) add(StopRow(StopKind.TRANSFER, board, walkLabel(walks[i])))
+                val rideSub = listOfNotNull(stopCount(ride)?.let { "${it}정거장" }, "${minutes(ride.seconds)}분").joinToString(" · ")
+                add(StopRow(StopKind.BOARD, board, ride = ride, rideSub = rideSub))
+                val alight = ride.stops.last { it.isNotBlank() }
+                if (ride.stops.count { it.isNotBlank() } >= 2) add(StopRow(StopKind.ALIGHT, stopName(alight, ride)))
+            }
+            add(StopRow(StopKind.END, "$destination 도착", walks[rides.size].takeIf { it > 0 }?.let { "도보 ${it}분 포함" }))
+        }
+    }
+
+    /**
+     * 고르지 않은 카드의 한 줄: 타는 곳과 갈아타는 곳. 굵게 그릴 정류장 이름과 그 뒤 글자를 짝으로 준다.
+     * 예 `[("관악구청", "에서 승차"), ("서울대입구역", " 환승")]` → "관악구청에서 승차 · 서울대입구역 환승".
+     * 정류장 이름이 없는 구간이 있으면 null.
+     */
+    fun boardingSummary(option: RouteOption): List<Pair<String, String>>? {
+        val rides = ridesWithStops(option) ?: return null
+        val names = rides.map { stopName(it.stops.first { s -> s.isNotBlank() }, it) }
+        return listOf(names.first() to "에서 승차") + names.drop(1).map { it to " 환승" }
+    }
+
     // Partly AI-generated (Claude) — P29
     /**
      * 자동차 카드의 요약 줄. 자동차 후보가 여럿이면 서버가 `detail` 앞에 주요 도로를 붙여 주므로("신림로, 강남대로 경유 ·
